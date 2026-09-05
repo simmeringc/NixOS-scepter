@@ -18,9 +18,10 @@ closed. Impermanence is separated out of this plan into
 a hygiene property filed here by adjacency, not a storage goal. Restic itself is OFF by
 decision since 2026-09-02 (`my.services.restic.enable = false`; the box is parked, not in
 daily use): no timers exist, `/run/secrets/restic` is not installed, and the last snapshots
-are `ssd1` `d6b30336` and `hdd1` `f7eefdca` of 2026-09-05, taken by hand after the final
-state gathering with the host line flipped on for one switch (the 2026-09-04 pair,
-`ce7da9fc` and `ef7beb8f`, are their parents). The hourly and daily cadences below describe the shape one host line
+are `ssd1` `f339e2d3` and `hdd1` `9ab6704c` of 2026-09-05 02:52, taken by hand after the final
+state gathering with the host line flipped on for one switch, the first pair under the
+30-day policy (parents `d6b30336` and `f7eefdca` of the same night; the 2026-09-04 pair
+`ce7da9fc` and `ef7beb8f` before those). The hourly and daily cadences below describe the shape one host line
 turns back on. What this plan still lists as undone: Phase 2, the Dropbox drain, deferred by
 decision (the handoff notes)._
 
@@ -131,10 +132,10 @@ That clock starts only when a file is deleted or replaced; a file that merely si
 never touched by it. The other clock is restic's own policy, `--keep-within-hourly 7d` and
 `--keep-within-daily 90d` on `ssd1`, none on `hdd1`, and it runs only inside a backup job.
 With restic off (since 2026-09-02) no job runs, nothing is hidden, and both final snapshots
-(`ssd1` `d6b30336`, `hdd1` `f7eefdca`) stay for as long as the buckets exist. If restic is
-ever switched on again more than 90 days later, the first `ssd1` run would prune today's
-snapshot: tag it (`restic tag --add final d6b30336`) and add `--keep-tag final` to the
-`ssd1` prune list first. `hdd1` needs nothing; it is never pruned.
+(`ssd1` `f339e2d3`, `hdd1` `9ab6704c`) stay for as long as the buckets exist. If restic is
+ever switched on again more than 30 days later, the first run would prune today's
+snapshots: tag them (`restic tag --add final f339e2d3`, and `9ab6704c` in the other
+repository) and add `--keep-tag final` to both prune lists first. `hdd1` needs nothing; it is never pruned.
 
 **Amended 2026-09-05, later the same night: one number everywhere, 30 days on both
 repositories.** The operator's decision, for congruence with the buckets' 30-day rule and
