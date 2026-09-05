@@ -18,8 +18,9 @@ closed. Impermanence is separated out of this plan into
 a hygiene property filed here by adjacency, not a storage goal. Restic itself is OFF by
 decision since 2026-09-02 (`my.services.restic.enable = false`; the box is parked, not in
 daily use): no timers exist, `/run/secrets/restic` is not installed, and the last snapshots
-are `ssd1` `ce7da9fc` and `hdd1` `ef7beb8f` of 2026-09-04, taken by hand after the reinstall
-with the host line flipped on for one switch. The hourly and daily cadences below describe the shape one host line
+are `ssd1` `d6b30336` and `hdd1` `f7eefdca` of 2026-09-05, taken by hand after the final
+state gathering with the host line flipped on for one switch (the 2026-09-04 pair,
+`ce7da9fc` and `ef7beb8f`, are their parents). The hourly and daily cadences below describe the shape one host line
 turns back on. What this plan still lists as undone: Phase 2, the Dropbox drain, deferred by
 decision (the handoff notes)._
 
