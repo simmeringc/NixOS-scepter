@@ -124,6 +124,18 @@ no delete capability, and there is nothing behind them. If someone adds "sensibl
 to that empty list as a tidy-up, restic will hide archive packs, and Backblaze will really
 delete them ninety days later. Under the original design it would not have.
 
+**Amended 2026-09-05: the two clocks, read from the API.** Both buckets carry one
+lifecycle rule, `daysFromHidingToDeleting` = 30 (not the 90 above; the console shows it as
+"keep prior versions for 30 days"), `daysFromUploadingToHiding` unset, no object lock.
+That clock starts only when a file is deleted or replaced; a file that merely sits there is
+never touched by it. The other clock is restic's own policy, `--keep-within-hourly 7d` and
+`--keep-within-daily 90d` on `ssd1`, none on `hdd1`, and it runs only inside a backup job.
+With restic off (since 2026-09-02) no job runs, nothing is hidden, and both final snapshots
+(`ssd1` `d6b30336`, `hdd1` `f7eefdca`) stay for as long as the buckets exist. If restic is
+ever switched on again more than 90 days later, the first `ssd1` run would prune today's
+snapshot: tag it (`restic tag --add final d6b30336`) and add `--keep-tag final` to the
+`ssd1` prune list first. `hdd1` needs nothing; it is never pruned.
+
 Both remaining guards are real and are commented at their sites. This is a thinner defence
 than designed, not an absent one, and it was a deliberate trade of depth for one rule
 instead of two.
