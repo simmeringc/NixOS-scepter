@@ -88,7 +88,7 @@ Everything below must be true. Check each one.
 
       Then the HDD's `nixos-files/` into the T7's unlocked vault (`rsync -rt
       --modify-window=2 --delete --exclude='/nixos/'` to
-      `~/.local/share/Cryptomator/mnt/t7/nixos-files/`; the checkout goes by git, and the
+      `~/.local/share/Cryptomator/mnt/encrypted/nixos-files/`; the checkout goes by git, and the
       vault keeps no modes) and prove it: file lists, then a checksum over each folder.
 - [ ] **Signed out**: `gh auth logout`, and `/logout` inside Claude Code.
 - [ ] **You accept losing**: the last 14 days of logs on the SSD beyond what was archived,
@@ -195,7 +195,7 @@ cp -r /vault/nixos-files/nixos /root/nixos
 ```
 
 With a network, the T7 works too: `nix shell nixpkgs#cryptomator-cli`, then
-`cryptomator-cli unlock --password:stdin --mounter=org.cryptomator.frontend.fuse.mount.LinuxFuseMountProvider --mountPoint=/t7 "/run/media/<user>/T7 Shield/t7"`
+`cryptomator-cli unlock --password:stdin --mounter=org.cryptomator.frontend.fuse.mount.LinuxFuseMountProvider --mountPoint=/t7 "/run/media/<user>/T7 Shield/encrypted"`
 and the same paths under `/t7`.
 
 The `ls` should show `drive-boot-keys  nixos  nixos-claude  nixos-install-cache  nixos-logs`.

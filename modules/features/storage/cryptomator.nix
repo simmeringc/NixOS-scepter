@@ -6,7 +6,7 @@
 # for fsck afterwards.
 #
 # Opening the drive here is by hand, as the user, no root: the Cryptomator app (unlock,
-# reveal), or `cryptomator-cli unlock` for a scripted mount. The vault folder is `t7/` at
+# reveal), or `cryptomator-cli unlock` for a scripted mount. The vault folder is `encrypted/` at
 # the drive's root.
 {
   flake.modules.nixos.cryptomator =

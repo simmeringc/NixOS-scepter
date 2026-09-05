@@ -88,7 +88,7 @@
         # is unlocked in the app; rotate-keys reports a missing checkout and moves on.
         my.security.keyRotation.syncTargets = [
           "/mnt/hdd-1/nixos-files/nixos"
-          "/home/simmeringc/.local/share/Cryptomator/mnt/t7/nixos-files/nixos"
+          "/home/simmeringc/.local/share/Cryptomator/mnt/encrypted/nixos-files/nixos"
         ]; # `rotate-keys`: roll every credential in one run (subsystems/security/key-rotation/)
         my.security.usbguard.enable = true; # Phase 5: USB allowlist (mode = observe until soak done)
 
