@@ -136,6 +136,12 @@
             # Losing it in a restore costs nothing. It is regenerable state by design, and
             # niri-clipboard.nix already treats it as app-managed rather than config.
             "/home/simmeringc/.cache/cliphist"
+            # The T7's Cryptomator vault mounts under home while it is unlocked
+            # (storage/cryptomator.nix): 1.6 TB that is the vault's own copy, already in
+            # the hdd1 repository from its source. Root cannot even enter the FUSE mount
+            # (no allow_other), which turned the 2026-09-05 final run into a warning
+            # exit; excluded so the job neither errors on it nor ever ingests it.
+            "/home/simmeringc/.local/share/Cryptomator/mnt"
           ];
 
           # :00 every hour. 02:xx still lands after Immich's 02:00 database dump
