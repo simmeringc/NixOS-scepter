@@ -8,7 +8,8 @@ what order, and what it must never do._
 
 ## The inventory
 
-Eleven things since 2026-09-03 (eight until the root SSD was encrypted), and the difference
+Twelve things since 2026-09-04 (eleven from 2026-09-03, eight until the root SSD was
+encrypted), and the difference
 between them matters more than their names:
 
 | | What it is | What it opens | Where it lives |
@@ -25,7 +26,10 @@ between them matters more than their names:
 | root SSD header backup | not a key; a copy of the root's lock mechanism | nothing without the passphrase | Bitwarden by rule, attached beside the vault's; since 2026-09-03 `nixos-files/drive-boot-keys/` on the HDD and the T7 instead, the recorded exception under step 6 |
 | Secure Boot signing keys (`/var/lib/sbctl`, since Part 7 of the reinstall runbook ran on 2026-09-03) | the keys the firmware trusts; every generation is signed with them | nothing directly; without them a reinstall cannot produce a bootable signed image until the firmware is put back in Setup Mode | this machine, root-only, plus a tar in Bitwarden (or the drives' `drive-boot-keys/` while uploads are broken). Not rolled by the tool yet: a roll means re-enrolling the firmware |
 
-The Backblaze pair is rolled in the console; everything else is rolled by the tool.
+| T7 vault passphrase and recovery key (since 2026-09-04, `../../storage/2026-09-04_t7-lock.md`) | the human key to the T7's Cryptomator vault, and the word list that rebuilds its master key | the T7 copy of everything | Bitwarden, one item holding both; nowhere on disk |
+
+The Backblaze pair is rolled in the console, the T7 vault's passphrase in the Cryptomator
+app (change password, then a new recovery key); everything else is rolled by the tool.
 
 ## The one rule
 
@@ -71,7 +75,9 @@ is now off in the config and Zed itself is gone; the rule is what stops the next
    key tar sit in `nixos-files/drive-boot-keys/` on the HDD and the T7 instead
    (`../boot/2026-09-04_secure-boot-chain.md` has the inventory). The T7 copy is on an
    unencrypted drive until the T7 is locked (the handoff notes, the T7 lock-up step); that
-   step is what closes the exception._
+   step is what closes the exception. Closed 2026-09-04 late: the T7 is a Cryptomator
+   vault (`../../storage/2026-09-04_t7-lock.md`) and its `drive-boot-keys/` sits inside
+   it; the copies on both drives are still the copies, and Bitwarden is still the rule._
 7. **Verify, then commit.** Isolated decrypt tests (an empty `XDG_CONFIG_HOME`, so sops
    cannot quietly use the default key file), one restic key per repository, two slots in
    the header, the vault mounted. Only then is the old age key shredded and the

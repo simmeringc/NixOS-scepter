@@ -86,9 +86,10 @@ Everything below must be true. Check each one.
         ~/.claude/ /mnt/hdd-1/nixos-files/nixos-claude/
       ```
 
-      Then the HDD's `nixos-files/` onto the T7 (`rsync -rt --modify-window=2 --delete
-      --exclude='/nixos/'`; the checkout goes by git, and exFAT keeps no modes) and
-      prove it: file lists, then a checksum over each folder.
+      Then the HDD's `nixos-files/` into the T7's unlocked vault (`rsync -rt
+      --modify-window=2 --delete --exclude='/nixos/'` to
+      `~/.local/share/Cryptomator/mnt/t7/nixos-files/`; the checkout goes by git, and the
+      vault keeps no modes) and prove it: file lists, then a checksum over each folder.
 - [ ] **Signed out**: `gh auth logout`, and `/logout` inside Claude Code.
 - [ ] **You accept losing**: the last 14 days of logs on the SSD beyond what was archived,
       the Sunshine/Moonlight pairing, Steam installs, browser profiles, shell history.
@@ -181,18 +182,26 @@ Under load the stick can take 30 s to answer an SSH banner; that is not a failur
 
 Six steps. Each says what you should see.
 
-**1. Mount the T7 and copy the repo into the stick's memory.** Under 1 GB.
+**1. Open the vault and copy the repo into the stick's memory.** Under 1 GB. The vault
+(the HDD) is the install source since the T7 became a Cryptomator vault on 2026-09-04
+(`../storage/2026-09-04_t7-lock.md`): the stock installer has `cryptsetup` and nothing
+that opens Cryptomator. The vault passphrase is in Bitwarden.
 
 ```sh
-mkdir -p /t7 && mount -o uid=1000,gid=100 /dev/disk/by-label/T7\\x20Shield /t7
-ls /t7/unencrypted/nixos-files
-cp -r /t7/unencrypted/nixos-files/nixos /root/nixos
+cryptsetup open /dev/disk/by-label/hdd-1 hdd1
+mkdir -p /vault && mount /dev/mapper/hdd1 /vault
+ls /vault/nixos-files
+cp -r /vault/nixos-files/nixos /root/nixos
 ```
+
+With a network, the T7 works too: `nix shell nixpkgs#cryptomator-cli`, then
+`cryptomator-cli unlock --password:stdin --mounter=org.cryptomator.frontend.fuse.mount.LinuxFuseMountProvider --mountPoint=/t7 "/run/media/<user>/T7 Shield/t7"`
+and the same paths under `/t7`.
 
 The `ls` should show `drive-boot-keys  nixos  nixos-claude  nixos-install-cache  nixos-logs`.
 If the mount
-says busy or already mounted, the desktop mounted it for you: use
-`/run/media/nixos/T7 Shield` in place of `/t7` everywhere below. Doing this step twice:
+says busy or already mounted, the desktop mounted it for you: use the path it chose in
+place of `/vault` everywhere below. Doing this step twice:
 `rm -rf /root/nixos` first, or the second `cp -r` nests a copy inside the first.
 
 **2. Make sure nothing on the SSD is mounted.** The stick's desktop auto-mounts every
@@ -237,13 +246,13 @@ Expect two partitions with `cryptroot` under the second, and four mounts: `/mnt`
 `/mnt/nix`, `/mnt/home` on `/dev/mapper/cryptroot`, `/mnt/boot` on the small one. If any of
 the four is missing, stop and rerun step 3.
 
-**5. Install the cached system.** This copies the system the T7 cache already holds and
+**5. Install the cached system.** This copies the system the vault's cache already holds and
 compiles nothing. It took 20 seconds on 2026-09-03 with most paths already on the SSD;
 budget 10 to 20 minutes onto an empty one.
 
 ```sh
-CACHE="file:///t7/unencrypted/nixos-files/nixos-install-cache"
-SYSTEM=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/SYSTEM)
+CACHE="file:///vault/nixos-files/nixos-install-cache"
+SYSTEM=$(cat /vault/nixos-files/nixos-install-cache/SYSTEM)
 nix copy --from "$CACHE" --to "local?root=/mnt" --no-check-sigs "$SYSTEM"
 nixos-install --root /mnt --no-root-password --no-channel-copy --system "$SYSTEM"
 ```
@@ -315,12 +324,12 @@ worked.
    between boots; naming one that does not exist makes the whole command a silent no-op.
 
 6. **Bring the repo home and rebuild.** This is the hour, and the step that gives you your
-   machine back. The T7 mounts itself if you click it in a file manager; otherwise:
+   machine back. The vault is opened by hand (its keyfile is not on this fresh system
+   yet, so it asks for the passphrase):
 
    ```sh
-   sudo mkdir -p /t7
-   sudo mount -o uid=1000,gid=100 /dev/disk/by-label/T7\ Shield /t7
-   cp -r /t7/unencrypted/nixos-files/nixos ~/nixos
+   sudo cryptsetup open /dev/disk/by-label/hdd-1 hdd1 && sudo mkdir -p /mnt/hdd-1 && sudo mount /dev/mapper/hdd1 /mnt/hdd-1
+   cp -r /mnt/hdd-1/nixos-files/nixos ~/nixos
 
    nohup setsid sudo nixos-rebuild switch --flake ~/nixos#nixos > ~/rebuild.log 2>&1 &
    tail -f ~/rebuild.log
@@ -425,7 +434,7 @@ worked.
     what does not exist yet and merge the two that accumulate:
 
     ```sh
-    B="/t7/unencrypted/nixos-files/nixos-claude"
+    B="/mnt/hdd-1/nixos-files/nixos-claude"
     mkdir -p ~/.claude
     for d in projects sessions file-history plans tasks feedback; do rsync -a --ignore-existing "$B/$d/" ~/.claude/$d/; done
     cat "$B/history.jsonl" ~/.claude/history.jsonl 2>/dev/null > ~/.claude/h && mv ~/.claude/h ~/.claude/history.jsonl
@@ -656,7 +665,7 @@ the first time and runs Part 7 before Part 6:
    from the inventory, before `my.boot.secureBoot` is switched on:
 
    ```sh
-   sudo tar -C /var/lib -xzf "/run/media/simmeringc/T7 Shield/unencrypted/nixos-files/drive-boot-keys/sbctl-keys_<date>.tar.gz"
+   sudo tar -C /var/lib -xzf /mnt/hdd-1/nixos-files/drive-boot-keys/sbctl-keys_<date>.tar.gz
    sudo sbctl status        # Owner GUID must match the one the firmware holds
    ```
 
@@ -682,7 +691,7 @@ reinstall's first boots use until step 3 here has run.
 | Part 4 step 3 names a different disk | wrong layout copied | stop; the repo on the T7 is not the one that shipped this runbook; check `git -C /root/nixos log -1` |
 | Part 4 step 3, after the two passphrase prompts: `Device /dev/disk/by-partlabel/disk-root-luks does not exist or access denied` | the desktop had the old root mounted; disko wrote the new GPT (`sgdisk -p /dev/nvme0n1` shows both partitions) but the kernel kept the stale partition 2, so its symlink never appeared | Part 4 step 2, then `partprobe /dev/nvme0n1 && udevadm settle`; `ls -l /dev/disk/by-partlabel/` must show both `disk-root-*`; rerun step 3. The passphrase was never used, type the same one |
 | `umount: target is busy`, and `fuser` / `lsof` are not on the stick | a desktop process holds a file on it (Nautilus, 2026-09-03) | find it: `for p in /proc/[0-9]*; do ls -l $p/fd 2>/dev/null \| grep -q ssd-1 && echo $p $(cat $p/comm); done`, then `kill <pid>` by number. Not `pkill -f <name>`: it matches the shell running it and kills your own session |
-| a build fails with `Cannot build '<hash>-<Something>.deb.drv'`, `curl: (22) <url> 403` | a vendor pulled a pinned download (`Grok_Bot_0.16.0.deb` from downloads.cursor.com, 2026-09-03) | the built package is usually in the T7 cache: `H=$(grep -l '<pkgname>' /t7/unencrypted/nixos-files/nixos-install-cache/*.narinfo \| head -1)`; `P=$(grep ^StorePath $H \| cut -d' ' -f2)`; `nix copy --from file:///t7/unencrypted/nixos-files/nixos-install-cache --to local?root=/mnt --no-check-sigs $P`; rerun, it resumes. Not in the cache: comment out the module's `home.packages` line, rerun, fix the URL later |
+| a build fails with `Cannot build '<hash>-<Something>.deb.drv'`, `curl: (22) <url> 403` | a vendor pulled a pinned download (`Grok_Bot_0.16.0.deb` from downloads.cursor.com, 2026-09-03) | the built package is usually in the vault's cache: `H=$(grep -l '<pkgname>' /vault/nixos-files/nixos-install-cache/*.narinfo \| head -1)`; `P=$(grep ^StorePath $H \| cut -d' ' -f2)`; `nix copy --from file:///vault/nixos-files/nixos-install-cache --to local?root=/mnt --no-check-sigs $P`; rerun, it resumes. Not in the cache: comment out the module's `home.packages` line, rerun, fix the URL later |
 | the stick's desktop stops responding, new SSH connections hang at the banner, but `tailscale ping` answers and an existing SSH session stays up | you are compiling on the stick (appendix). It is RAM only; nix builds scratch in `/tmp` (tmpfs), one job per core, RAM fills, no swap, the kernel thrashes instead of killing anything. It can stay like this for hours (2026-09-03: two) | hold the power button, boot the stick, Part 3 if wanted, then Part 4 from step 1 with `--mode mount` in place of step 3 (never destroy: the SSD is fine) and step 5 as written. Everything already on the SSD is reused |
 | first boot: passphrase rejected every time | typo at format time | boot the stick and start from Part 4 step 3; nothing is lost, the SSD held nothing |
 | first boot: login rejected | password not set | boot the stick, then `cryptsetup open /dev/disk/by-partlabel/disk-root-luks cryptroot`, `mount -o subvol=/@ /dev/mapper/cryptroot /mnt`, and Part 4 step 6 again |
@@ -696,12 +705,12 @@ reinstall's first boots use until step 3 here has run.
 | `gh auth login` prints the code, Brave opens, GitHub says "all set", and gh never says "Logged in" | gh waits for its browser command; xdg-open execs Brave, and with Brave not yet running that is the whole browser | quit Brave and gh finishes on its own (the approved code is good for 15 min). Fixed at HEAD by `dev/git.nix`, which hands links to `systemd-run`; the cached generation may predate it |
 
 There is nothing to roll back to on the SSD once Part 4 step 3 has run, and nothing that
-needs rolling back: Windows boots from its own disk, every input is on the T7, and Part 4
-can be repeated from the top.
+needs rolling back: Windows boots from its own disk, every input is on the vault (and
+inside the T7's Cryptomator vault), and Part 4 can be repeated from the top.
 
-## The T7 install cache
+## The install cache
 
-The T7 and the HDD each carry `nixos-files/nixos-install-cache/`, the system exactly as it
+The HDD and the T7 each carry `nixos-files/nixos-install-cache/`, the system exactly as it
 was built on this machine from the commit named inside it (`nixos-version
 --configuration-revision` on the installed system says which). Two one-line files beside
 it, `SYSTEM` and `FORMAT`, name the store paths. Part 4 step 5 installs from it.
@@ -714,8 +723,8 @@ would change it.
 Part 4 step 3:
 
 ```sh
-CACHE="file:///t7/unencrypted/nixos-files/nixos-install-cache"
-FORMAT=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/FORMAT)
+CACHE="file:///vault/nixos-files/nixos-install-cache"
+FORMAT=$(cat /vault/nixos-files/nixos-install-cache/FORMAT)
 nix copy --from "$CACHE" --no-check-sigs "$(dirname "$(dirname "$FORMAT")")"
 "$FORMAT"
 ```
@@ -741,7 +750,7 @@ pre-reinstall checklist has the rsync line).
 
 ## Appendix: compiling HEAD on the stick
 
-**Do not do this unless the T7 has no usable cache.** Part 4 step 5 exists because this
+**Do not do this unless neither drive has a usable cache.** Part 4 step 5 exists because this
 does not work well on a RAM-only installer: on 2026-09-03 it ran 110 minutes with the
 desktop frozen and no progress before being reset. The output goes to the SSD, but the
 *build scratch* goes to `/tmp`, which is RAM.

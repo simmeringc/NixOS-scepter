@@ -87,6 +87,8 @@ it until it is put back into Setup Mode.
 
 The T7 copy of the header and the keys sits on an unencrypted drive until that drive is
 locked (the handoff notes, the T7 lock-up step). Accepted on 2026-09-03 with that step in view.
+_Locked 2026-09-04: the T7 is a Cryptomator vault (`../../storage/2026-09-04_t7-lock.md`)
+and `drive-boot-keys/` sits inside it._
 
 ## What was measured, against the 2026-08-30 plan
 

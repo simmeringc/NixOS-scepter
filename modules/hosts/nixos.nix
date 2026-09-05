@@ -84,9 +84,11 @@
         my.boot.secureBoot.enable = true;
         # Both backup copies of this repo, fast-forwarded after a rotation so no drive
         # keeps a secrets.yaml that only the retired age key can open.
+        # The T7 path is inside its Cryptomator vault, so it exists only while the vault
+        # is unlocked in the app; rotate-keys reports a missing checkout and moves on.
         my.security.keyRotation.syncTargets = [
           "/mnt/hdd-1/nixos-files/nixos"
-          "/run/media/simmeringc/T7 Shield/unencrypted/nixos-files/nixos"
+          "/home/simmeringc/.local/share/Cryptomator/mnt/t7/nixos-files/nixos"
         ]; # `rotate-keys`: roll every credential in one run (subsystems/security/key-rotation/)
         my.security.usbguard.enable = true; # Phase 5: USB allowlist (mode = observe until soak done)
 

@@ -293,7 +293,7 @@ if vault_due S6; then
   # the T7, which this sweep does not touch and does not refresh, so after a run replace
   # those by hand until the T7 is locked and Bitwarden takes the file.
   NEWH=$HOME/luks-header-${LABEL}_$(date '+%Y-%m-%d_%H%M%S').img
-  for d in "$HOME" "$VAULT_MOUNT/inbox" /run/media/"$USER"/*/unencrypted/inbox; do
+  for d in "$HOME" "$VAULT_MOUNT/inbox" "$HOME"/.local/share/Cryptomator/mnt/*/inbox; do
     for f in "$d"/luks-header-"${LABEL}"_*.img; do
       { shred -u "$f" 2>/dev/null || sudo shred -u "$f"; } && echo "   destroyed $f"
     done
@@ -308,7 +308,7 @@ if root_due S6; then
   # slot (boot/tpm2-unlock.nix), so this is re-taken after either changes.
   {
     NEWR=$HOME/luks-header-${ROOT_LABEL}_$(date '+%Y-%m-%d_%H%M%S').img
-    for d in "$HOME" "$VAULT_MOUNT/inbox" /run/media/"$USER"/*/unencrypted/inbox; do
+    for d in "$HOME" "$VAULT_MOUNT/inbox" "$HOME"/.local/share/Cryptomator/mnt/*/inbox; do
       for f in "$d"/luks-header-"${ROOT_LABEL}"_*.img; do
         { shred -u "$f" 2>/dev/null || sudo shred -u "$f"; } && echo "   destroyed $f"
       done
