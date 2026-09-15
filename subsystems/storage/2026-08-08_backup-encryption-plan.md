@@ -1,13 +1,25 @@
 # 2026-08-08_backup-encryption-plan.md: backup, sync, and encryption plan
 
-_Snapshot: 2026-08-08. Status: **BOTH TIERS ARE REAL BACKUPS AS OF 2026-08-22.** Phases 0
-and 1 landed 2026-08-17 with a restore test the same day (`2026-08-17_first-backup-log.md`).
-The vault's M1–M3 landed 08-17/08-18, its first upload (M4) ran 08-18 to **08-22 03:59:57**,
-and both repositories were then proven restorable end to end; 211 checks, 0 failures,
-including the vault's first deep verify (`2026-08-22_restore-test.md`). The rule that gated
-Tier 1 has now been applied to Tier 2 and passed, so **Phase 3 is unblocked** and the T7's
-second copy is no longer holding anything up. `backlog/2026-08-19_staged-rollout.md` step 4
-carries the amended order._
+_Snapshot: 2026-08-08. Status: **EXECUTED, then retired by decision.** Both tiers were real,
+restore-tested backups: Phases 0 and 1 landed 2026-08-17 with a restore test the same day
+(`2026-08-17_first-backup-log.md`), the vault's first upload finished 2026-08-22, and both
+repositories were then proven restorable end to end, 211 checks and 0 failures including
+the vault's first deep verify (`2026-08-22_restore-test.md`)._
+
+_**Amended 2026-09-15: the cloud tier is retired.** With the machine out of daily use, both
+B2 buckets were emptied and deleted, each re-listed at zero before removal, and both scoped
+application keys revoked; a fresh authorization then reported zero buckets and zero keys.
+Two local encrypted copies remain, verified identical by checksum. Read the plan below as
+the record of a system that was designed, built and proven, not as a description of one
+that is running._
+
+_**What the drain left pointing at nothing.** `modules/features/services/restic.nix` and
+its two jobs, the `restic/b2-env-ssd1` and `restic/b2-env-hdd1` entries in
+`secrets/secrets.yaml`, the restic repository password beside them, and step S3 of
+`rotate-keys`, which rolls bucket keys against buckets that no longer exist. None of it
+runs (`my.services.restic.enable = false` since 2026-09-02), so none of it is urgent, and
+none of it was removed in the same pass as the deletion. Turning restic back on is no
+longer one host line: it needs a repository somewhere first._
 
 _**Amended 2026-09-04: Phase 3 landed.** The reinstall put the root on LUKS2
 (`2026-09-03_root-reinstall.md`), TPM2 unlock and lanzaboote followed the same night,

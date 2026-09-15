@@ -186,6 +186,16 @@ password". Decided 2026-08-16 to accept this, on two grounds:
    builds, so recovery onto foreign hardware is a download with the crypt password, no
    Linux involved. In most scenarios where this machine is gone (fire, theft, travel) the
    disk is gone with it, and B2 is the only copy that matters anyway.
+
+   **Amended 2026-09-15: B2 is gone, and the T7 took over this job.** Both buckets were
+   drained and deleted (`2026-08-08_backup-encryption-plan.md`, the 2026-09-15 amendment).
+   The cross-platform copy is now the T7's Cryptomator vault, which is a better answer to
+   this particular problem than B2 ever was — Cryptomator has native macOS and Windows
+   builds and the vault opens with a passphrase and no Linux — and a worse answer to the
+   one above it, because a fire or a theft that takes the HDD takes the T7 in the same
+   room. Ground 1 held that the disk being local did not matter because the copy that
+   mattered was remote. Nothing is remote now, so the ground no longer supports the
+   decision; the decision stands anyway, because the T7 makes the Mac-user case work.
 2. **A Linux live USB in a drawer** covers the remaining case on any x86 machine. Keep one
    made. This is the whole mitigation, and it costs ten minutes once.
 
@@ -213,7 +223,8 @@ attachment on the vault passphrase entry in Bitwarden, and nowhere else by decis
 (2026-09-02): `rotate-keys` writes each new one to the home directory, stamped, for
 attaching, and destroys every older copy it finds. Bitwarden is which is where the age key lives
 and where the passphrase will be looked up when the drive is the thing that is broken. The copy in B2 through `ssd1` does not count: it sits behind the
-same key chain a recovery would be trying to rebuild. Still owed for the full recovery
+same key chain a recovery would be trying to rebuild. (Since 2026-09-15 there is no copy
+in B2 at all; the buckets were deleted.) Still owed for the full recovery
 kit: a plain copy on the T7, and a Linux live USB, because `luksHeaderRestore` exists only
 on Linux and without it the header and the passphrase together cannot save the drive.
 

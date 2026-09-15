@@ -8,8 +8,9 @@ what order, and what it must never do._
 
 ## The inventory
 
-Twelve things since 2026-09-04 (eleven from 2026-09-03, eight until the root SSD was
-encrypted), and the difference
+Eight things since 2026-09-15, when B2 was drained and the three Backblaze credentials
+stopped guarding anything (twelve from 2026-09-04, eleven from 2026-09-03, eight until the
+root SSD was encrypted), and the difference
 between them matters more than their names:
 
 | | What it is | What it opens | Where it lives |
@@ -18,18 +19,37 @@ between them matters more than their names:
 | LUKS header backup | not a key; a copy of the vault's lock mechanism | nothing without item 4 | Bitwarden by rule (written to home, stamped, for attaching); since 2026-09-03 `nixos-files/drive-boot-keys/` on the HDD and the T7 instead, the recorded exception under step 6 |
 | vault keyfile | the machine's own key to the vault, for unattended boot | the vault | encrypted in `secrets.yaml` |
 | vault passphrase | the human key to the vault | the vault | Bitwarden |
-| restic repository password | encrypts every backup snapshot | both B2 repositories | encrypted in `secrets.yaml` |
-| B2 bucket keys (two) | authorize restic to talk to each bucket; decrypt nothing | one bucket each | encrypted in `secrets.yaml`, Backblaze |
-| B2 master application key | the account's root key | everything in the account | Bitwarden, Backblaze |
-| Backblaze account login | email, password, second factor | the console | Bitwarden |
+| ~~restic repository password~~ **RETIRED 2026-09-15** | encrypted every backup snapshot | nothing: both repositories were deleted with the buckets | still in `secrets.yaml`, now dead weight |
+| ~~B2 bucket keys (two)~~ **DELETED 2026-09-15** | authorized restic against each bucket | nothing; the keys themselves are gone from Backblaze | ciphertext still in `secrets.yaml`, now dead weight |
+| ~~B2 master application key~~ **RETIRED 2026-09-15** | the account's root key | an account holding zero buckets and zero keys | Bitwarden, Backblaze, until the account is closed |
+| ~~Backblaze account login~~ **RETIRING** | email, password, second factor | the console, for the one remaining job of closing the account | Bitwarden |
 | root SSD passphrase | the human key to the encrypted root; typed at every boot until TPM2 unlock went live on 2026-09-03, the fallback at the prompt since | the root SSD | Bitwarden |
 | root SSD header backup | not a key; a copy of the root's lock mechanism | nothing without the passphrase | Bitwarden by rule, attached beside the vault's; since 2026-09-03 `nixos-files/drive-boot-keys/` on the HDD and the T7 instead, the recorded exception under step 6 |
 | Secure Boot signing keys (`/var/lib/sbctl`, since Part 7 of the reinstall runbook ran on 2026-09-03) | the keys the firmware trusts; every generation is signed with them | nothing directly; without them a reinstall cannot produce a bootable signed image until the firmware is put back in Setup Mode | this machine, root-only, plus a tar in Bitwarden (or the drives' `drive-boot-keys/` while uploads are broken). Not rolled by the tool yet: a roll means re-enrolling the firmware |
 
 | T7 vault passphrase and recovery key (since 2026-09-04, `../../storage/2026-09-04_t7-lock.md`) | the human key to the T7's Cryptomator vault, and the word list that rebuilds its master key | the T7 copy of everything | Bitwarden, one item holding both; nowhere on disk |
 
-The Backblaze pair is rolled in the console, the T7 vault's passphrase in the Cryptomator
+The T7 vault's passphrase is rolled in the Cryptomator
 app (change password, then a new recovery key); everything else is rolled by the tool.
+
+**Amended 2026-09-15: the Backblaze half of this inventory is history, and the tool is
+broken until it is cut out.** B2 was drained, both buckets and both scoped keys deleted,
+and the account is to be closed in the console
+(`../../storage/2026-08-08_backup-encryption-plan.md`, the 2026-09-15 amendment). The four
+struck rows above are left in the table rather than deleted because `rotate-keys` still
+has code for all four, and a reader needs to see why that code now does nothing.
+
+**`rotate-keys` fails on every invocation, not just the B2 steps.** S7 is the verify step,
+it always runs whatever range is asked for, and its loop over `$B2_REPOS` is not gated by
+`due`: it runs `restic key list` against both buckets and demands exactly one key back
+from each. Both buckets are gone, so both come back `0`, `ok` goes to `0`, and the run
+exits 1 with "verification FAILED; nothing committed" — after having already rolled
+whatever it was asked to roll. That is the dangerous shape: **the credentials change on
+the disks and in Backblaze, and then nothing is committed to `secrets.yaml`.** Do not run
+the tool again in any form until the B2 loop is removed from S7, S3 is deleted, S2 is
+deleted or pointed at a repository that exists, and `B2_REPOS`/`B2_ENDPOINT` come out of
+`key-rotation.nix`. Rolling the root or vault keys by hand in the meantime is safer than
+running it.
 
 ## The one rule
 

@@ -169,6 +169,16 @@ the first browse into a large snapshot is slow, and the mount needs the repo pas
 the bucket credentials in its environment. Acceptable for something used a few times a
 year, and the slowness is restic's, not the UI's — Backrest pays it too.
 
+**Amended 2026-09-15: there is nothing left to browse.** B2 was drained and both buckets
+deleted (`2026-08-08_backup-encryption-plan.md`, the 2026-09-15 amendment), so
+`disk-manager browse` and `disk-manager restore` now point at repositories that do not
+exist and will fail at the mount. S2 of this plan — the restore path, proven on
+2026-08-22 — is not merely unproven again, it has no subject. The collector's restic rows
+answer for jobs that cannot run. **Everything else this plan built is unaffected and still
+real:** SMART, fill levels, the vault's encryption and scrub state. Treat the backup half
+of the Disk Manager as dead UI until a repository exists again, and read this document's
+four collector bugs as the record of why a green row is not evidence.
+
 ## The two missing sensors
 
 ### btrfs scrub

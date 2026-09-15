@@ -2,7 +2,8 @@
 
 _Snapshot: 2026-08-08. Status: **Phases 1-5 LIVE since 2026-08-23** (opensnitchd, auditd
 with LAUREL, usbguard, osqueryd, `nix-store-verify.timer`, `dotfile-drift-check.timer`
-and the privacy indicator all active); Phase 0 happened (delete-less B2 keys), and restic
+and the privacy indicator all active); Phase 0 happened (delete-less B2 keys) and is now
+moot, B2 having been drained and deleted on 2026-09-15, and restic
 is off by decision since the 2026-09-02 parking. The one remainder is usbguard still in
 `observe`. Original status: Phases 1-5 IMPLEMENTED and building green in safe starting
 states (not yet `switch`-activated; see Execution phases for the runbook). Phase 0 pending
@@ -486,6 +487,17 @@ build-fix overlay) and the OverSight privacy dot (a Noctalia plugin). Not yet ac
 The runbook below is what remains.** Phase 0 is still blocked on the B2 account; the
 outstanding work is activation plus the live-verify/soak steps (no code left to write in
 Phases 1-5).
+
+_Amended 2026-09-15: **Phase 0 is moot, because B2 no longer exists.** Both buckets were
+emptied and deleted and both scoped keys with them
+(`../../storage/2026-08-08_backup-encryption-plan.md`, the 2026-09-15 amendment). Every
+Layer 1 control below — delete-less keys, the lifecycle rule as janitor, prune leaving the
+machine, the reasoning about Object Lock — was protecting a cloud repository that is gone,
+so none of it is live and none of it can be re-established without a new repository first.
+What that removes is the whole ransomware story this plan told: there is no append-only
+copy out of reach of this machine any more, only two local copies that anything running as
+the user can reach and encrypt. usbguard's observe -> block ladder is the one open item
+that is still real._
 
 _Amended 2026-09-04: every Phase 1-5 unit has been active since 2026-08-23; Phase 0
 happened (delete-less keys), and restic is off by decision since 2026-09-02. The runbook
