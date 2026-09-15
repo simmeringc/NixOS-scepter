@@ -60,13 +60,23 @@ boot state, because sealing to an unverified boot state seals to nothing.
   own signed update was refused afterwards for carrying an older timestamp than our write;
   fwupd cannot manage it on this board because the 2023 certificates put it under a
   scheme LVFS does not publish for yet. Runbook Part 7 has the order for a future list.
+  _2026-09-15: no longer that copy alone. A second signature list of 14 Microsoft-owned
+  SHA-256 hashes now sits after the 431, 445 in all, appended while the machine was off
+  between 2026-09-05 and 2026-09-15. Not fwupd, whose history is empty, and not us;
+  Microsoft's own servicing is the writer that fits, and Windows Boot Manager is first in
+  `BootOrder`. The seal broke with it, below._
 - **The passphrase stays.** Slot 0, in Bitwarden. It opens the disk when the TPM refuses:
   a firmware update, Secure Boot toggled, the disk in another machine, or the chip's
   policy simply out of date after a change. Every one of those is a prompt, never a loss.
   Seen once already: the dbx restore of 2026-09-03 23:56 came after the seal, and the
   next boot asked (PCR 7 measures every Secure Boot variable, the forbidden list
-  included). Re-seal after any of them changes; the BIOS password, set 2026-09-04, does
-  not touch PCR 7.
+  included). Seen a second time on 2026-09-15, this one from outside: the dbx grew by 14
+  entries while the machine was off and the first boot back asked, `TPM policy does not
+  match current system state` from `systemd-cryptsetup`. Re-sealed the same day
+  (`--wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7`, new slot 2), the header re-taken
+  with `rotate-keys root S6` and the `drive-boot-keys/` copy on the vault replaced; the
+  T7 copy stays stale until that drive is next plugged in. Re-seal after any of them
+  changes; the BIOS password, set 2026-09-04, does not touch PCR 7.
 
 ## What the reinstall runbook must now carry, and does
 
@@ -82,7 +92,7 @@ it until it is put back into Setup Mode.
 |---|---|---|
 | root passphrase | Bitwarden; slot 0 on the disk | `rotate-keys root` (typed twice, never generated: the record lives inside the disk) |
 | root header backup | `nixos-files/drive-boot-keys/` on the HDD and the T7 while Bitwarden uploads are broken; Bitwarden when they work | `rotate-keys root S6`, after every keyslot change |
-| TPM keyslot | slot 1 on the disk, sealed in the chip; nothing to back up | re-enrolment (runbook Part 6 step 2, Part 7 step 5) |
+| TPM keyslot | slot 2 on the disk since the 2026-09-15 re-seal, sealed in the chip; nothing to back up | re-enrolment (runbook Part 6 step 2, Part 7 step 5) |
 | Secure Boot signing keys (PK, KEK, db) | `/var/lib/sbctl` on the root, root-only; a tar in `drive-boot-keys/` on both drives | not yet: a roll means a new Setup Mode trip; open in the key-rotation record |
 
 The T7 copy of the header and the keys sits on an unencrypted drive until that drive is
