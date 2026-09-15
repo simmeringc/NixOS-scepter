@@ -7,6 +7,14 @@ and `sunshine.nix` (whose own record is `subsystems/remote-desktop/`). This file
 what reaches this machine through it, how the machine gets back on after a reinstall, and
 where tailcat, Tailscale's account-free sibling, does and does not fit._
 
+_**Amended 2026-09-15: the Mac is a different node now.** `174-macbook-pro-2024` was
+deleted, its signing key `tlpub:a186ab17...` removed from the lock, and the current Mac
+`conners-macbook-pro` (`100.64.0.3`) added as a signer with its own key
+`tlpub:2f1be775...`. Section 3 carries what that exposed: **a reinstall silently drops
+signer status while the admin console keeps showing the badge on the dead node.** Every
+`174-macbook-pro-2024` below is history; the address, the MagicDNS name and the key all
+changed with it._
+
 **Status, 2026-09-03, amended 2026-09-04.** Live, two nodes, both online, direct WireGuard
 path on the LAN. Tailnet lock is enabled and this node is signed. Tailscale SSH is on and is
 the only remote door; mosh is off by decision (section 7). Key expiry is disabled on this
@@ -29,7 +37,7 @@ and survives reboots and rebuilds, but not a root wipe (section 4).
 | node | address | name | notes |
 |---|---|---|---|
 | this box | `100.64.0.2` | `nixos.tail-example.ts.net` | new since the 2026-09-03 reinstall; was `100.64.0.1` before it |
-| MacBook | `100.64.0.4` | `174-macbook-pro-2024.tail-example.ts.net` | the other signing node; the Moonlight, SSH and mic client |
+| MacBook | `100.64.0.3` | `conners-macbook-pro.tail-example.ts.net` | the other signing node; the Moonlight, SSH and mic client. Was `100.64.0.4` / `174-macbook-pro-2024` until 2026-09-15, when that node was deleted |
 
 Nothing else is a node. The phone that `services/immich.nix` and `network/syncthing.nix`
 describe reaching this machine "over Tailscale" is not on the tailnet as of this writing;
@@ -40,7 +48,7 @@ those paths are designed, not exercised (section 5).
 is the Denver DERP (`Relay: den`). `tailscale ping <peer>` says which is in use.
 
 **Names.** MagicDNS is on tailnet-wide and this node accepts it (`CorpDNS: true`), so
-`nixos` and `174-macbook-pro-2024` resolve from either end, with `tail-example.ts.net` as a
+`nixos` and `conners-macbook-pro` resolve from either end, with `tail-example.ts.net` as a
 search domain and `ts.net` split-routed to Tailscale's resolver. No other resolvers are
 pushed: ordinary DNS stays the system's. Prefer the name over the `100.x` address in
 anything that persists (a script default, a client's saved host), because the address
@@ -131,11 +139,37 @@ run without sudo:
 
 | holder | key |
 |---|---|
-| MacBook | `tlpub:a186ab17fd929736385edadeb59a48cca83b71af2c5cfba017b4fa27c0072d48` |
+| MacBook, current | `tlpub:2f1be775771a67ba8bccb5ba2ea30d365ff2c67f773a41ee7f47046c24d913c5` (added 2026-09-15) |
 | this box, post-reinstall | `tlpub:df40b8db16eb2a613dca6466e03a06f3b4b8e76099796ae41315d35effdb2942` |
+| MacBook, pre-reinstall, dead | `tlpub:a186ab17fd929736385edadeb59a48cca83b71af2c5cfba017b4fa27c0072d48` (removed 2026-09-15; never re-trust) |
 | this box, pre-wipe, dead | `tlpub:4a73e299a7547f8f8b79579dbb2d3d82b04fcc521389db2b19587da8340a27c0` (removed; never re-trust) |
 
-The dead key is gone: the trusted set today is exactly the first two rows (section 7).
+Both dead keys are gone: the trusted set today is exactly the first two rows.
+
+**Amended 2026-09-15, and this is the trap worth carrying forward: a reinstall silently
+drops signer status, and the admin console keeps advertising it on the node that no longer
+exists.** `174-macbook-pro-2024` still carried a "Signing node" badge in the console weeks
+after the Mac behind it had been reinstalled. The rebuilt machine came back as a new node
+with a new lock key (`2f1be775`) that had never been trusted, so the console showed two
+signers while only one (this box) could actually sign. **Never read "the Mac's key" off a
+note or a console badge. Read `This node's tailnet-lock key:` from `tailscale lock status`
+ON the machine and check it against the trusted list on another.**
+
+**Deleting a node does not remove its signing key**, which is the other half of the same
+trap: the two are separate objects and the console's delete touches only the first.
+
+**The add-before-remove rule below was broken on 2026-09-15**, in the direction it warns
+about: the old key was removed while the new Mac was not yet trusted, leaving exactly one
+signer, and that one the parked archive box. Caught by reading `tailscale lock status`
+afterwards rather than by any error: the removal succeeds quietly. Two things made it
+recoverable, and neither should be relied on again: this box was online and still trusted,
+and removing the key that had signed it did **not** lock it out, because its node signature
+carried a `WrappingPubkey` of its own key, so it re-signed itself and its `KeyID` simply
+became `self`.
+
+**`tailscale lock log` is the truth, not `lock status`.** An `add-key` / `remove-key` entry
+is what actually landed. `lock status` lags it by seconds, so a key missing from the list
+straight after a change is not evidence the change failed: check the log before retrying.
 
 **The reinstall dance**, which every root wipe repeats because the signing key lives in
 `tailscaled.state` on the root SSD:
@@ -300,10 +334,14 @@ use is real.
 
 - [x] **Disable key expiry for the post-reinstall node** in the admin console
       (root-reinstall step 12, which now carries the check). Done: `Self.KeyExpiry: null`
-      read 2026-09-04. The Mac's key still expires 2027-02-13.
-- [x] **`sudo tailscale lock status`**: trusted set confirmed 2026-09-03 as the Mac's key and
-      this box's new key, the dead pre-wipe key removed (root-reinstall step 12).
-- [ ] **Tailnet-lock disablement secret** in Bitwarden. Open since 2026-08-19.
+      read 2026-09-04. The 2027-02-13 expiry noted here was the OLD Mac node's and died
+      with it; the current Mac's expiry has not been read.
+- [x] **`sudo tailscale lock status`**: trusted set confirmed 2026-09-03, and again
+      2026-09-15 after the Mac's node was replaced; this box's key and the current Mac's
+      `tlpub:2f1be775...`, both dead keys removed.
+- [x] **Tailnet-lock disablement secret** in Bitwarden. Open since 2026-08-19; the operator
+      confirmed it on 2026-09-15 before touching the lock. Not verifiable from this box,
+      so it rests on that check alone: re-confirm it before any future lock change.
 - [ ] **Delete the `nixos-live*` nodes and the old `nixos` entry** in the admin console, if
       not already done (root-reinstall throwaways).
 - [x] **Mosh over Tailscale SSH**: closed 2026-09-04 without the test. mosh needs the

@@ -22,6 +22,14 @@ alone: the case `2026-08-19_machine-rebuild.md` set aside when it said to keep t
 The machine is named `nixos`. It becomes `174-nixos-26`, matching the Mac's
 `174-macbook-pro-2024` on the tailnet.
 
+**Amended 2026-09-15, later the same day: the thing this name was matching is gone.** The
+Mac was reinstalled and its old node deleted; it is `conners-macbook-pro` on the tailnet
+now (`../network/2026-09-03_tailnet-and-tailcat.md`, the 2026-09-15 amendment). So
+`174-nixos-26` would match nothing, and the `174-` prefix would be the only survivor of a
+convention with one member. The rename has not been carried out. Decide the name again
+before running any of the plan below: the procedure is unaffected and still correct
+whatever name is chosen, but the reason given here for *this* name no longer holds.
+
 Not covered: the git repository (`simmeringc/NixOS-scepter` on GitHub) and the local checkout
 (`~/nixos`), which are named for the operating system and the repo, not for this machine.
 That distinction runs through the whole plan and is the thing most likely to be got wrong:
