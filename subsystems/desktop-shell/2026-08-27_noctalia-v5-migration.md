@@ -149,6 +149,8 @@ the past tense because the harness no longer exists, not because it failed.
   worth testing.
 - **Inner modifier is Ctrl+Alt.** The outer niri grabs every chord it binds before the nested
   window sees it, and it owns Mod+\*, Alt+Tab and Alt+Grave. Ctrl+Alt is free there.
+  _Amended 2026-09-15: the outer niri released Alt+Grave and took Ctrl+Grave and
+  Ctrl+Shift+Grave for dictation instead. Ctrl+Alt is still free._
 - **State isolation** through `NOCTALIA_CONFIG_HOME` and `NOCTALIA_STATE_HOME` pointed at the
   scratch directory, so v5 never reads or writes the files the live 4.7.7 bar depends on.
 - **Where it runs.** Workspace `3 - Noctalia V5` on the LG (DP-3), created for this and empty
