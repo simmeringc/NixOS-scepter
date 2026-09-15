@@ -227,6 +227,7 @@ Each of these is owned elsewhere; this is the map, not a second copy.
 | Remote desktop (Sunshine, Moonlight) | Mac | live, 120 Hz | `subsystems/remote-desktop/2026-08-17_sunshine-design.md`, pairing runbook |
 | Remote mic (RTP into PipeWire) | Mac | host half built; Mac sender deferred | `subsystems/remote-desktop/2026-08-25_client-microphone.md`, the client-rebuild notes |
 | Remote shell (Tailscale SSH) | Mac | verified 2026-09-03; mosh off by decision since 2026-09-04 | section 2 |
+| Taildrop (files sent to this node) | Mac, phone | live 2026-09-15; lands in `~/inbox` by itself | `network/taildrop.nix`, and below |
 | Immich from the phone | phone | designed; the phone is not a node | `services/immich.nix` |
 | Syncthing with the phone | phone | designed; pairing is app state, path unverified over the tailnet | `network/syncthing.nix` |
 | Remote builder for the Mac | Mac | planned | `subsystems/portability/2026-09-02_macos-parity.md` |
@@ -237,6 +238,28 @@ Each of these is owned elsewhere; this is the map, not a second copy.
 On guests: libvirt's `default` NAT and podman's network are separate from `tailscale0` and
 nothing here routes them onto the tailnet. Whether a NAT'd guest can reach a `100.x` address
 through the host's routing has not been tried and is not needed.
+
+**Taildrop, added 2026-09-15, because it does not work the way the other platforms do.**
+Sending a file to this node does not put it anywhere. The daemon parks it in an inbox under
+`/var/lib/tailscale` and waits; `tailscale file get <dir>` is a manual pull, and it MOVES
+the file rather than copying it, so until someone runs that command the file exists and is
+invisible. This was hit in practice on 2026-09-15: a screenshot sent from the Mac appeared
+to vanish.
+
+`network/taildrop.nix` closes it with a Home Manager user unit running
+`tailscale file get --loop`, so arrivals are collected as they come. Three things about it
+are deliberate:
+
+- **It writes to the XDG download directory, read from the option rather than hardcoded**,
+  which on this machine is `~/inbox` and not `~/Downloads` (`desktop/user-dirs.nix`). If
+  that decision changes, Taildrop follows it.
+- **`--conflict=rename`.** The default, `skip`, leaves a same-named file in the daemon's
+  inbox and logs an error, which is the same invisible failure this unit exists to remove.
+- **It needs no sudo only because of `--operator=simmeringc`** in `network/tailscale.nix`.
+  Remove that flag and this unit fails on permissions rather than quietly receiving
+  nothing.
+
+Sending *from* here is `tailscale file cp <file> <node>:` and needs no service.
 
 ---
 

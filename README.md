@@ -170,7 +170,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── input/                # peripheral tuning: remaps, mouse DPI, vendor config pages
 │   │   ├── media/                # vlc, loupe, papers, calibre, yt-dlp
 │   │   ├── monitoring/           # btop, nvtop, lm-sensors, bandwhich, gdu, filelight, fastfetch, ram-alert
-│   │   ├── network/              # tailscale, mosh, syncthing, sunshine
+│   │   ├── network/              # tailscale, taildrop, mosh, syncthing, sunshine
 │   │   ├── notes/                # obsidian
 │   │   ├── office/               # libreoffice
 │   │   ├── passwords/            # bitwarden (current) + keepassxc (migration target)
@@ -1029,6 +1029,7 @@ security-manager-ingest-sandbox <batch> <cmd> [args]    # run one scanner, read-
 sudo tailscale up
 tailscale status                  # peers and their 100.x addresses
 tailscale lock status             # tailnet lock is on; a fresh node must be signed from the Mac
+systemctl --user status taildrop  # network/taildrop.nix: received files land in ~/inbox on their own
 
 # Remote desktop (network/sunshine.nix; subsystems/remote-desktop/2026-08-17_pairing-runbook.md for
 # first-run pairing, which has a mislabelled field):
