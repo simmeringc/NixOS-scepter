@@ -764,10 +764,6 @@ said the choice sticks; it no longer does, and that line changed with this one.
   `binds` block only removes the keys it redeclares. Harmless: `make_binds_iter` chains
   `general_binds` first and comments that general binds take precedence, and `binds{}`
   claims all six anyway (the four Grave chords for dictation and same-app cycling).
-  _Amended 2026-09-15: dictation moved to Ctrl+Grave / Ctrl+Shift+Grave, so `binds{}` no
-  longer claims `Alt+grave`. The `recent-windows` node declares its own `binds`, which
-  replaces that node's defaults outright, so the chord is unbound rather than handed back
-  to the recency switcher._
 - **`block-out-from`.** No rule matches `md.Obsidian`, so previews are not being blanked.
 - **The fullscreen seal.** Not applied at the time.
 - **Never-focused windows sort last.** `timestamp` is `Option<Duration>` and `None` orders

@@ -34,7 +34,7 @@ model_type = "tdt"
 # Change the key here and the modmap target in mac-keys.nix TOGETHER, or dictation goes
 # dead with no error: a listener waiting on a key nothing emits simply never fires.
 #
-# The OTHER triggers (middle mouse held 0.5s, Ctrl+Grave, the Ctrl+Shift+Grave latch) never
+# The OTHER triggers (middle mouse held 0.5s, Alt+Grave, the Alt+Shift+Grave latch) never
 # touch this key: they live in ptt-watcher.py beside this file and drive the daemon via
 # `voxtype record start/stop`.
 enabled = true

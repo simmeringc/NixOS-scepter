@@ -28,7 +28,7 @@
 #      rule they bought are in subsystems/keybinds/2026-08-18_keybind-stack.md.
 #
 #      THREE MORE triggers bypass F13 entirely: holding the MIDDLE MOUSE BUTTON for
-#      0.5s, holding CTRL+GRAVE (hold to talk), and tapping CTRL+SHIFT+GRAVE (latch:
+#      0.5s, holding ALT+GRAVE (hold to talk), and tapping ALT+SHIFT+GRAVE (latch:
 #      records until a bare Escape stops it). All live in ptt-watcher.py (the
 #      voxtype-ptt-watcher service), which drives the daemon over its signal interface
 #      (`voxtype record start/stop`) instead of emitting a key. They are watcher
@@ -262,14 +262,14 @@
       # emits it (input/mac-keys.nix keeps every synthetic Ctrl on the left), so one
       # daemon with one key is correct everywhere and dictation is genuinely always on.
       #
-      # The WATCHER triggers (middle mouse, Ctrl+Grave) are a different case and are still
+      # The WATCHER triggers (middle mouse, Alt+Grave) are a different case and are still
       # stopped in a fullscreen app (fullscreen-focus's pauseUnits): a mouse button has no
       # left and right side to separate the way Ctrl does, its hold threshold has no
       # movement-cancel, and the grave chord would reach the game (the fullscreen bind set
       # is deliberately tiny and does not swallow it).
 
-      # Hold-to-talk watcher (header, concern 1): hold BTN_MIDDLE 0.5s or Ctrl+Grave to
-      # dictate, or tap Ctrl+Shift+Grave to latch. A python-evdev watcher because voxtype's
+      # Hold-to-talk watcher (header, concern 1): hold BTN_MIDDLE 0.5s or Alt+Grave to
+      # dictate, or tap Alt+Shift+Grave to latch. A python-evdev watcher because voxtype's
       # listener takes one keyboard key and nothing off the shelf does "only when held past
       # a threshold" or "only this chord". Caveats in the .py header.
       pttWatcher = pkgs.writeShellApplication {
@@ -299,7 +299,7 @@
 
         systemd.user.services.voxtype-ptt-watcher = {
           Unit = {
-            Description = "Hold-to-talk triggers for voxtype (middle mouse, Ctrl+Grave)";
+            Description = "Hold-to-talk triggers for voxtype (middle mouse, Alt+Grave)";
             PartOf = [ "graphical-session.target" ];
             # graphical-session.target must be listed explicitly: without an ordering
             # between this unit and the target, systemd implicitly orders the target

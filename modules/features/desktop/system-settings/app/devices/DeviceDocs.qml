@@ -141,7 +141,7 @@ Singleton {
       },
       "mic.voxtype": {
         title: "The dictation stack",
-        body: "Voxtype is three user units: the daemon that transcribes, the watcher that turns hold-to-talk triggers (middle mouse, Ctrl+`) into recordings, and the ducking service that lowers other audio while you speak. Right Ctrl is the modmapped push-to-talk key and the only trigger that works in fullscreen games.\n\nAll three have to be active for dictation to work end to end, which is why any of them being down grades the surface amber. Model and device settings live in voxtype's own TUI, not here."
+        body: "Voxtype is three user units: the daemon that transcribes, the watcher that turns hold-to-talk triggers (middle mouse, Alt+Grave) into recordings, and the ducking service that lowers other audio while you speak. Right Ctrl is the modmapped push-to-talk key and the only trigger that works in fullscreen games.\n\nAll three have to be active for dictation to work end to end, which is why any of them being down grades the surface amber. Model and device settings live in voxtype's own TUI, not here."
       },
       "bluetooth.power": {
         title: "The radio, on and off",

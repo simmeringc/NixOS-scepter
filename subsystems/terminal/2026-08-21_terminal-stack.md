@@ -195,10 +195,7 @@ full picture). Its tmux-style `ctrl+b` prefix is safe here, and the reason is no
 
 - **Right Ctrl is not a Ctrl.** `input/mac-keys.nix` modmaps it to F13 globally for
   voxtype's push-to-talk, so left Ctrl is the only shortcut Ctrl on this keyboard and a
-  prefix chord cannot trip dictation. _Amended 2026-09-15: one left-Ctrl chord now can.
-  Dictation's watcher chords moved to Ctrl+Grave (hold) and Ctrl+Shift+Grave (latch), and
-  niri swallows both, so they reach no terminal at all. `ctrl+b` is untouched; a herdr or
-  ghostty binding on Ctrl+backtick would be the one to avoid._
+  prefix chord cannot trip dictation.
 - **ghostty is exempt from the Super→Ctrl remap**, so its own clipboard binds keep
   working alongside the prefix.
 - No collision with ghostty's `ctrl+shift+d` / `ctrl+shift+r` splits.

@@ -9,13 +9,13 @@ record start` / `stop`), which needs no key remapping at all:
   release stops it. A short click (under the threshold) never reaches
   voxtype, so ordinary middle-click behavior is untouched.
 
-  CTRL+GRAVE, exactly Ctrl and nothing else down (2026-09-15, replacing
-  ALT+GRAVE): dictation starts the instant Grave goes down and releasing
-  Grave or Ctrl stops it - hold to talk. The exact-modifier check is what
+  ALT+GRAVE, exactly Alt and nothing else down (2026-08-19, replacing
+  CAPS+Z): dictation starts the instant Grave goes down and releasing
+  Grave or Alt stops it - hold to talk. The exact-modifier check is what
   keeps it distinct from the latch chord below and from Caps+Grave
   (Caps expands to four modifiers, which matches neither).
 
-  CTRL+SHIFT+GRAVE, the LATCH: one tap starts dictation and it stays on
+  ALT+SHIFT+GRAVE, the LATCH: one tap starts dictation and it stays on
   after everything is released, until a bare ESCAPE press stops it.
   Escape is not consumed (nothing here grabs), so the focused app sees
   that Escape too - accepted, a bare Escape is benign nearly everywhere
@@ -28,16 +28,14 @@ record start` / `stop`), which needs no key remapping at all:
 Why these are watcher triggers while Right Ctrl is a modmap: nothing
 here GRABS, so a trigger key keeps its native meaning during the hold.
 That is only acceptable when holding it is already a no-op. The trigger
-chords are bound by nothing on this machine and are taken from every app
-by the niri swallows below (Ctrl+` is an editor terminal toggle
-elsewhere; nothing installed here wants it). Holding an unremapped Right
+chords assert combinations nothing binds; holding an unremapped Right
 Ctrl would assert Ctrl in the focused app (and crouch in a game), so
 that key has to be destroyed at the modmap layer instead.
 
 Not grabbing is not free: the focused app sees a chord too, and Ghostty
 once encoded Hyper+Z as CSI 122;16u, which an app reading it as a plain
 Ctrl+Z acted on (dictating into a terminal backgrounded whatever ran
-there). The swallows are niri BINDS on Ctrl+Grave and Ctrl+Shift+Grave
+there). The swallows are niri BINDS on Alt+Grave and Alt+Shift+Grave
 (desktop/niri/config.kdl): niri consumes a bound key and never forwards
 it, so no client sees the chords, while this watcher still does because
 it reads evdev BELOW the compositor. The one gap is a fullscreen window,
@@ -84,21 +82,13 @@ RESCAN_SECS = 10.0
 VIRTUAL_NAMES = ("dotool", "ydotool", "keyd", "virtual")
 
 CHORD_KEY = ecodes.KEY_GRAVE
-# In practice this is always the LEFT Ctrl: input/mac-keys.nix job 6 modmaps the physical
-# Right Ctrl to F13, so no right Ctrl ever reaches this watcher. Both codes are listed
-# anyway, so a keyboard plugged in without that remap still triggers.
-#
-# xremap SYNTHESIZES a left Ctrl for the mac clipboard chords (Super+C -> Ctrl+C), and this
-# watcher reads xremap's own virtual device, so a synthetic Ctrl does count as held here.
-# None of those rules emits Grave, so none of them can start a recording; the only exposure
-# is a Grave pressed inside the few milliseconds one of them holds Ctrl down.
-CTRL_KEYS = frozenset((ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL))
+ALT_KEYS = frozenset((ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT))
 SHIFT_KEYS = frozenset((ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT))
-# Every modifier is tracked so the chord checks can be EXACT: Ctrl+Grave must not
+# Every modifier is tracked so the chord checks can be EXACT: Alt+Grave must not
 # fire with Shift down (that is the latch) nor under Caps/Hyper (four modifiers).
-TRACKED_MODS = CTRL_KEYS | SHIFT_KEYS | frozenset((
-    ecodes.KEY_LEFTALT,
-    ecodes.KEY_RIGHTALT,
+TRACKED_MODS = ALT_KEYS | SHIFT_KEYS | frozenset((
+    ecodes.KEY_LEFTCTRL,
+    ecodes.KEY_RIGHTCTRL,
     ecodes.KEY_LEFTMETA,
     ecodes.KEY_RIGHTMETA,
 ))
@@ -152,7 +142,7 @@ def rescan(devs, seen):
         caps = set(dev.capabilities().get(ecodes.EV_KEY, []))
         name = (dev.name or "").lower()
         wanted = ecodes.BTN_MIDDLE in caps or (
-            CHORD_KEY in caps and ecodes.KEY_LEFTCTRL in caps and ecodes.KEY_ESC in caps
+            CHORD_KEY in caps and ecodes.KEY_LEFTALT in caps and ecodes.KEY_ESC in caps
         )
         if wanted and not any(v in name for v in VIRTUAL_NAMES):
             devs[path] = dev
@@ -225,12 +215,12 @@ def main():
                                 voxtype("stop")
                                 owner = None
                     elif ev.code == CHORD_KEY:
-                        ctrls = mods_down & CTRL_KEYS
+                        alts = mods_down & ALT_KEYS
                         shifts = mods_down & SHIFT_KEYS
-                        others = mods_down - ctrls - shifts
-                        if ev.value == 1 and owner is None and ctrls and not others:
+                        others = mods_down - alts - shifts
+                        if ev.value == 1 and owner is None and alts and not others:
                             voxtype("start")
-                            # Shift latches, bare Ctrl is hold-to-talk.
+                            # Shift latches, bare Alt is hold-to-talk.
                             owner = "latch" if shifts else "chord"
                         elif ev.value == 0 and owner == "chord":
                             voxtype("stop")
