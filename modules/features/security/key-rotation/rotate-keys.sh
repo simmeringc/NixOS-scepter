@@ -39,7 +39,10 @@
 # together; resuming at S5 asks for the passphrase S4 set.
 set -euo pipefail
 shopt -s nullglob
-: "${VAULT_UUID:?}" "${VAULT_MAPPER:?}" "${VAULT_MOUNT:?}" "${B2_ENDPOINT:?}" "${B2_REPOS:?}" "${NIXOS_HOST:?}"
+: "${VAULT_UUID:?}" "${VAULT_MAPPER:?}" "${VAULT_MOUNT:?}" "${B2_ENDPOINT:?}" "${NIXOS_HOST:?}"
+# B2_REPOS must be SET but may be EMPTY: key-rotation.nix empties it while restic is off,
+# which is how the B2 steps are switched off. `:?` here would reject exactly that.
+: "${B2_REPOS?}"
 REPO=${REPO:-$HOME/nixos}
 DATE=$(date -I)
 REC=$HOME/rotation-$(date '+%Y-%m-%d_%H%M%S').txt   # one file per run, stamped like everything else
@@ -70,6 +73,9 @@ setsec() { sops --set "$1 $(python3 -c 'import json,sys; print(json.dumps(sys.ar
 due() { [[ "$1" == S7 || ( ! "$1" < "$FROM" && ! "$1" > "$TO" ) ]]; }
 vault_due() { [ "$PART" = all ] && due "$1"; }   # the vault halves of S4, S5, S6; off under `rotate-keys root`
 root_due() { [ -n "${ROOT_DEV:-}" ] && [ -e "$ROOT_DEV" ] && due "$1"; }
+# S2 and S3, and S7's repository check. Empty B2_REPOS means no cloud repository exists to
+# roll a credential against, so there is nothing to roll and nothing to verify.
+b2_due() { [ -n "$B2_REPOS" ] && due "$1"; }
 jsonlen() { python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 repo_env() { eval "$(sec "[\"restic\"][\"b2-env-$1\"]" | sed -E "s/^([A-Z_]+)=(.*)$/export \\1='\\2'/")"; }
 
@@ -148,7 +154,14 @@ if due S1; then
   rec "age key (sops)" <"$KEY"
 fi
 
-if due S2; then
+# B2 was drained 2026-09-15 and the buckets deleted, so B2_REPOS is empty while restic is
+# off and the next two steps are skipped with it. Announced rather than silently absent,
+# because a numbered step vanishing from the output otherwise reads as a failure.
+if [ -z "$B2_REPOS" ] && { due S2 || due S3; }; then
+  say "S2 and S3 skipped: no cloud repositories (restic off, B2_REPOS empty)"
+fi
+
+if b2_due S2; then
   say "S2 restic repository password"
   OLD_PW=$(sec '["restic"]["password"]')
   NEW_PW=$(openssl rand -base64 32 | tr -d '\n'); printf '%s' "$NEW_PW" >"$T/rpw"
@@ -167,7 +180,7 @@ if due S2; then
   unset OLD_PW NEW_PW AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 fi
 
-if due S3; then
+if b2_due S3; then
   say "S3 B2 bucket keys, then the master key"
   read -rsp "   current master key ID: " MID; echo; read -rsp "   current master application key: " MKEY; echo
   b2v4 account authorize "$MID" "$MKEY" >/dev/null; unset MKEY
@@ -325,11 +338,17 @@ if due S7; then
   if [ -f "$T/age.old" ]; then
     if XDG_CONFIG_HOME=$E SOPS_AGE_KEY_FILE=$T/age.old sops -d "$SECRETS" >/dev/null 2>&1; then echo "   OLD age key still opens the secrets"; ok=0; else echo "   old age key refused"; fi
   fi
-  PW=$(sec '["restic"]["password"]')
-  for pair in $B2_REPOS; do r=${pair%%:*}; b=${pair#*:}; repo_env "$r"
-    n=$(RESTIC_PASSWORD=$PW restic -r "s3:$B2_ENDPOINT/$b" key list --json 2>/dev/null | jsonlen || echo 0)
-    if [ "$n" = 1 ]; then echo "   $b: opens, one key"; else echo "   $b: $n keys"; ok=0; fi
-  done; unset PW AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+  # Gated for the same reason the header checks below are: this check always ran, whatever
+  # range was asked for, so once the buckets were deleted it failed EVERY invocation -
+  # including `rotate-keys root`, which never touches B2. The failure lands after the
+  # rolling, so the disks get new keys and `ok=0` then refuses to commit them.
+  if [ -n "$B2_REPOS" ]; then
+    PW=$(sec '["restic"]["password"]')
+    for pair in $B2_REPOS; do r=${pair%%:*}; b=${pair#*:}; repo_env "$r"
+      n=$(RESTIC_PASSWORD=$PW restic -r "s3:$B2_ENDPOINT/$b" key list --json 2>/dev/null | jsonlen || echo 0)
+      if [ "$n" = 1 ]; then echo "   $b: opens, one key"; else echo "   $b: $n keys"; ok=0; fi
+    done; unset PW AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+  fi
   # Header checks only for a run that took headers: after a finished run they are
   # shredded (Bitwarden is their only home), so a partial run such as `rotate-keys S2 S3`
   # used to fail here on their absence and commit nothing.

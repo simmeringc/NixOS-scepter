@@ -39,17 +39,31 @@ and the account is to be closed in the console
 struck rows above are left in the table rather than deleted because `rotate-keys` still
 has code for all four, and a reader needs to see why that code now does nothing.
 
-**`rotate-keys` fails on every invocation, not just the B2 steps.** S7 is the verify step,
-it always runs whatever range is asked for, and its loop over `$B2_REPOS` is not gated by
-`due`: it runs `restic key list` against both buckets and demands exactly one key back
-from each. Both buckets are gone, so both come back `0`, `ok` goes to `0`, and the run
-exits 1 with "verification FAILED; nothing committed" — after having already rolled
-whatever it was asked to roll. That is the dangerous shape: **the credentials change on
-the disks and in Backblaze, and then nothing is committed to `secrets.yaml`.** Do not run
-the tool again in any form until the B2 loop is removed from S7, S3 is deleted, S2 is
-deleted or pointed at a repository that exists, and `B2_REPOS`/`B2_ENDPOINT` come out of
-`key-rotation.nix`. Rolling the root or vault keys by hand in the meantime is safer than
-running it.
+**The drain broke `rotate-keys` on every invocation, not just its B2 steps, and the fix
+gates rather than deletes.** S7 is the verify step, it always runs whatever range is asked
+for, and its loop over `$B2_REPOS` was not gated: it ran `restic key list` against both
+buckets and demanded exactly one key back from each. With the buckets gone both came back
+`0`, `ok` went to `0`, and the run exited 1 with "verification FAILED; nothing committed"
+— after having already rolled whatever it was asked to roll. That is the shape worth
+naming: **the credentials change on the disks, and then nothing is committed to
+`secrets.yaml`.** `rotate-keys root` was broken this way despite never touching B2, and
+the root SSD passphrase is the one credential here with no second key behind it.
+
+This is the same bug that was already fixed once in the same function. S7's header checks
+are gated on `vault_due S6` / `root_due S6`, and the comment there says why: a partial run
+"used to fail here on their absence and commit nothing." The B2 check was the one that
+never got that treatment, because until 2026-09-15 its subject always existed.
+
+**Fixed by gating, so the B2 steps stay in place for a reactivation.**
+`key-rotation.nix` now exports an empty `B2_REPOS` whenever
+`my.services.restic.enable` is false, `rotate-keys.sh` takes `${B2_REPOS?}` instead of
+`${B2_REPOS:?}` so empty is legal, and a `b2_due` helper beside `vault_due` and `root_due`
+switches off S2, S3 and S7's repository check together. The tool announces
+"S2 and S3 skipped" rather than letting numbered steps vanish from the output. Nothing was
+deleted: setting `my.services.restic.enable = true` puts
+`B2_REPOS="ssd1:… hdd1:…"` back and restores all three steps unchanged, verified by
+building the command both ways. So reactivating B2 stays one switch, and the credentials
+that still exist — age key, vault, root SSD, headers — roll today.
 
 ## The one rule
 

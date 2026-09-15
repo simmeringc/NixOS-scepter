@@ -1,7 +1,12 @@
 # Key rotation: `rotate-keys` rolls every credential this machine holds in one run
 # (age key, restic password, B2 bucket and master keys, vault passphrase and keyfile,
 # root SSD passphrase, both header backups), records each value into a file only the
-# operator reads, prints no secret, and commits the re-encrypted secrets. The procedure
+# operator reads, prints no secret, and commits the re-encrypted secrets.
+#
+# The B2 steps are DORMANT, not deleted: B2 was drained on 2026-09-15, and `B2_REPOS`
+# below is empty whenever `my.services.restic.enable` is false, which skips S2, S3 and
+# S7's repository check. Everything the tool still rolls (age key, vault, root SSD,
+# headers) works unchanged. The procedure
 # and its history: subsystems/security/key-rotation/. Cross-layer in the sense that it
 # reads the vault, restic and initrd LUKS options for the values it needs, so a renamed
 # bucket, a moved vault or a renamed root container needs no edit here.
@@ -44,7 +49,16 @@
           export VAULT_MAPPER=${vault.mapperName}
           export VAULT_MOUNT=${vault.mountPoint}
           export B2_ENDPOINT=${restic.s3Endpoint}
-          export B2_REPOS="ssd1:${restic.ssd1Bucket} hdd1:${restic.hdd1Bucket}"
+          # Empty while restic is off, and that empty value is what switches off every step
+          # that talks to a repository: S2, S3, and S7's verification. B2 was drained on
+          # 2026-09-15 and both buckets deleted, so those repositories do not exist. S7 is
+          # the one that matters, because it runs whatever range was asked for: ungated, it
+          # fails a run that never touched B2, AFTER that run has already rolled its
+          # credentials, leaving new keys on the disks and nothing committed. Re-enabling
+          # restic restores all three steps unchanged, so reactivation stays one switch.
+          export B2_REPOS=${lib.escapeShellArg (
+            lib.optionalString restic.enable "ssd1:${restic.ssd1Bucket} hdd1:${restic.hdd1Bucket}"
+          )}
           export NIXOS_HOST=${config.networking.hostName}
           export ROOT_DEV=${lib.escapeShellArg rootLuks}
           export ROOT_LABEL=root-ssd
