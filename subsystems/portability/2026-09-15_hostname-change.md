@@ -11,6 +11,16 @@ system and leave the storage layer on the old name, because the machine is six w
 (installed 2026-08-05, root reinstalled 2026-09-03) and the host-named state it has
 accumulated is the smallest it will ever be._
 
+_Reviewed 2026-09-15 with fresh eyes against the live system, and amended throughout from
+what that found. The additions: "What the rename does not touch" (the TPM2 seal survives
+because the enrolment skips PCR 4, which was the one genuine worry); Part 5, a class the
+plan had missed entirely; state that copied the hostname at first run and never re-reads
+it, of which Syncthing's device name is the live case; the re-verify exclusions in Part 6
+without which the manifest diff reads as thousands of false differences; and an order for
+the rollback, which was reversible in both halves but only in one sequence. Corrected: the
+log-archive timer is a system unit and the plan gave a `--user` command, hedged. The name
+itself was separately challenged and upheld: see the Scope amendment._
+
 _Portability's other records replace the hardware under a fixed identity
 (`2026-08-19_machine-rebuild.md`) or the root disk under it
 (`2026-09-03_root-reinstall.md`). This one changes the identity and leaves the hardware
@@ -83,9 +93,16 @@ explicit arguments, so nothing else under `modules/` has to know.
     hardware = ../../hardware/174-nixos-26.nix;
 ```
 
-**Both renames must be staged before the rebuild.** The flake only sees tracked files, so an
-untracked rename is invisible to `nixos-rebuild` and the error names the missing attribute,
-not the missing file. Use `git mv`, which stages the rename in one step.
+**Both renames must be committed before the rebuild: staging is not enough.** The flake
+only sees tracked files, so an untracked rename is invisible to `nixos-rebuild` and the error
+names the missing attribute, not the missing file. `git mv` stages the rename in one step,
+but a rename left merely staged can be dropped by a parallel session's index activity in this
+working tree, and Nix would then see two deletions and no additions: the host disappears from
+`nixosConfigurations` with nothing erroring. Commit immediately and confirm:
+
+```sh
+git ls-files --error-unmatch modules/hosts/174-nixos-26.nix hardware/174-nixos-26.nix
+```
 
 The host file's header explains why it is named `nixos.nix` and not `default.nix` (dendritic
 convention: `default.nix` and `flake.nix` are entry points and are not auto-imported). That
@@ -126,6 +143,29 @@ this; never do one rename without the other.
 `rotate-keys` needs no change: `key-rotation.nix:62` exports
 `NIXOS_HOST=${config.networking.hostName}`. `security-surface.sh:27` reads
 `/proc/sys/kernel/hostname`. Both follow.
+
+## What the rename does not touch
+
+Checked on 2026-09-15 rather than reasoned about, because each of these is a plausible worry
+that would otherwise cost someone an hour mid-rename.
+
+| thing | why it is safe |
+|---|---|
+| **TPM2 auto-unlock at boot** | enrolled against PCRs **0+2+7 and deliberately not PCR 4** (`boot/tpm2-unlock.nix:20-22`). The hostname rides inside the UKI in the generation label, which is a PCR 4 measurement, so the seal does not break and the box still boots without a passphrase |
+| Secure Boot / sbctl | keys are enrolled in firmware; the rename changes what is signed, not what signs |
+| LUKS2 root and vault | passphrase and TPM policy, no hostname input |
+| the sops age key | standalone by deliberate design (`.sops.yaml`), and the secrets are keyed `restic:` / `vault:` / `sops:`: nothing hostname-keyed |
+| mDNS / `nixos.local` | avahi is explicitly off (`network/sunshine.nix:153`), so no such name exists to chase |
+| `flake.homeConfigurations.simmeringc` | the standalone Home Manager entry point is keyed by **username** (`hosts/home.nix:34`), not hostname |
+| `/etc/machine-id` | a separate identifier the rename does not touch |
+| Taildrop's landing directory | `~/inbox` via `xdg.userDirs.download` (`network/taildrop.nix:37`), no host-named path |
+| B2 buckets `simmeringc-ssd1` / `simmeringc-hdd1` | named for the user and the **disk**; also deleted |
+| `nixos-manager` generation subjects | `/var/lib/nixos-manager/subjects.tsv` is keyed by commit hash |
+
+**Archived logs keep the old hostname, and should.** Every line under `~/nixos-logs` and in
+the vault's journal exports carries `_HOSTNAME=nixos`. That is what the machine was called
+when they were written; do not rewrite them. The consequence to know about is that any later
+search filtering on hostname splits at the rename date and needs both names.
 
 ## Part 3: network identity
 
@@ -205,18 +245,26 @@ reversing it after the manifest is rewritten costs the whole part again.
 
 ### The three copies, in order
 
-1. **The SSD** (`~/nixos-logs`). Stop the timer, move, restart:
+1. **The SSD** (`~/nixos-logs`). It is a **system** unit, not a user one
+   (`log-archive.nix:142,171` declare `systemd.services.log-archive` and
+   `systemd.timers.log-archive`; `systemctl list-timers` confirms). Stop it, move, then
+   change both defaults, then rebuild, and only then start it again:
 
    ```sh
-   systemctl --user stop log-archive.timer      # or the system unit; check `--list` first
+   sudo systemctl stop log-archive.timer
    mv ~/nixos-logs ~/174-nixos-26-logs
+   # …edit the two defaults, rebuild (execution order step 7)…
+   sudo systemctl start log-archive.timer
    ```
 
-   Then the option default at `log-archive.nix:70` and the independent copy at
-   `suite.sh:925`: the comment at `log-archive.nix:80` says outright that these two carry
-   the same default separately and must change together. Do not leave one behind: they
-   disagree silently, and the archive writes to one path while `security-manager logs` reads
-   the other.
+   The restart comes after the rebuild on purpose: started earlier, the service still holds
+   the old default and recreates `~/nixos-logs` behind you.
+
+   The two defaults are the option at `log-archive.nix:70` and the independent copy at
+   `suite.sh:925`: the comment at `log-archive.nix:80` says outright that these carry the
+   same default separately and must change together. Do not leave one behind: they disagree
+   silently, and the archive writes to one path while `security-manager logs` reads the
+   other.
 
 2. **The HDD vault** (`/mnt/hdd-1/`). A same-filesystem rename, so it is instant and costs no
    space:
@@ -248,7 +296,40 @@ reversing it after the manifest is rewritten costs the whole part again.
    is a path that does not exist. Carry it as an open item in the handoff notes, which already
    tracks exactly this kind of pending physical step.
 
-## Part 5: the vault manifest
+## Part 5: state that copied the hostname and will not follow
+
+Parts 1 to 4 deal with everything that *derives* the hostname at runtime, and those follow
+the rename on their own. A separate class does not: an application that read the hostname
+**once, at first start**, wrote it into its own state, and never looks again. Nothing in the
+config points at these and no rebuild corrects them.
+
+**They are found by grepping state, not by reasoning about it.** The sweep that found the two
+below, re-run after the rename to catch anything installed since:
+
+```sh
+for d in ~/.config ~/.local/state ~/.local/share; do
+  command grep -rlE '(name|device|host|hostname)[^a-zA-Z0-9]{1,4}"?nixos"?' "$d" 2>/dev/null \
+    | command grep -vE '/nix/store|\.git/|-logs/'
+done | sort -u
+```
+
+| what | where | effect | fix |
+|---|---|---|---|
+| **Syncthing device name**, literally `nixos` | `~/.local/state/syncthing/config.xml` | the phone keeps seeing this machine as `nixos` forever; Syncthing takes the name from the hostname at first start and never re-reads it | Web UI, Actions, Settings, Device Name, or edit `config.xml` with the daemon stopped |
+| **Sunshine Web UI username**, `nixos` | `~/.config/sunshine/sunshine_state.json` (`username`) | none: it is a login credential that happens to equal the old hostname, not a display name | optional, and a Web UI action; leave it if you would rather not re-learn the login |
+
+Syncthing is the one that matters and it is cheap to fix now: `my.network.syncthing.enable`
+is on (KeePassXC database and notes, with the phone) but **no folders are configured yet**
+(`config.xml` holds one empty folder template), so today the wrong name is only confusing.
+Once folders exist, a device named for a machine that no longer answers to that name is the
+kind of thing that gets debugged twice.
+
+Sunshine's *display* name is a different field and does follow the rename: `sunshine_name` is
+unset in `~/.config/sunshine/sunshine.conf`, so Sunshine falls back to the hostname at
+runtime and the Moonlight tile renames itself. Pairing is stored in `named_devices` keyed by
+client certificate, so it survives. Both verified 2026-09-15.
+
+## Part 6: the vault manifest
 
 **Correcting an estimate made earlier in this plan's drafting:** the manifest does not need
 regenerating, and the "1.58 TB re-hash" figure that argued against the whole rename was
@@ -304,7 +385,20 @@ reads clean. The procedure exists (`t7-manifest.service`, the detached user unit
 it overnight after the rename and diff it against the rewritten file. Note in the new
 manifest's first line that its hashes are carried forward until that run confirms them.
 
-## Part 6: the prose sweep
+**Re-run it with the same exclusions or the diff is meaningless.** The 2026-09-04 manifest
+covers exactly four children of `nixos-files/` (`drive-boot-keys`, `nixos-claude`,
+`nixos-install-cache`, `nixos-logs`) and deliberately contains **no** `nixos-files/nixos/`
+lines (the repo checkout, excluded by `../storage/2026-09-04_t7-lock.md` step 1, which
+compares it by git instead) and **no** line for the manifest itself. A naive re-run walks
+both of those back in and reports thousands of additions that are not drift. Exclude
+`174-nixos-26/nixos/` and both `*_vault-manifest.sha256` files, exactly as step 1 did.
+
+_Caveat on the test above: the `nixos-files/nixos/` case was exercised against a synthetic
+row, because the real manifest has none. The rule is correct and costs nothing to keep (it
+matters for the T7, whose vault copy is built by a different path) but it is not covered by
+real data here._
+
+## Part 7: the prose sweep
 
 The README rule is that a record which no longer matches the repo is a bug, the same as a
 stale comment. Counts as of 2026-09-15, this file excluded:
@@ -382,10 +476,12 @@ and `flakeHost` has not.
 6. Verify (below). Commit Parts 1–2.
 7. Part 4 steps 1–2 (SSD, vault) with the option defaults and `syncTargets` in the same
    commit as the moves, so the config never points at a path that no longer exists.
-8. Part 5: rewrite the manifest, verify the hash column, schedule the re-verify run.
-9. Part 6: the doc sweep, recovery runbook first.
-10. Off-machine: the Mac's SSH targets, Moonlight host, saved aliases.
-11. When the T7 is next connected: Part 4 step 3, then clear the the handoff notes item.
+8. Start `log-archive.timer` again (Part 4 step 1): after the rebuild, not before.
+9. Part 5: rename the Syncthing device; re-run the state sweep to catch anything new.
+10. Part 6: rewrite the manifest, verify the hash column, schedule the re-verify run.
+11. Part 7: the doc sweep, recovery runbook first.
+12. Off-machine: the Mac's SSH targets, Moonlight host, saved aliases.
+13. When the T7 is next connected: Part 4 step 3, then clear the the handoff notes item.
 
 ## Verification
 
@@ -397,6 +493,7 @@ nixos-rebuild list-generations | head -2      # new label carries 174-nixos-26
 security-manager config get                   # H1: real host toggles, not module defaults
 security-manager logs --list                  # Part 4: resolves to ~/174-nixos-26-logs
 nix eval ~/nixos#nixosConfigurations.\"174-nixos-26\".config.networking.hostName
+command grep -o 'name="nixos"' ~/.local/state/syncthing/config.xml   # Part 5: must be empty
 ```
 
 `security-manager config get` is the one that matters, because H1 is the failure that reports
@@ -417,7 +514,15 @@ The system side rolls back like any generation: pick the previous one at boot, o
 Tailscale follows the hostname back on the next daemon start with no admin-console work,
 again because the node key never moved.
 
-Part 4 is reversible by the inverse `mv`s while only the SSD and vault have moved. Once the
+**Reverse the directories before the generation, never after.** Once Part 4 has run, every
+older generation still carries the old `logArchive.dest` and the old `syncTargets`. Roll the
+generation back on its own and you get a system configured for `~/nixos-logs` and
+`/mnt/hdd-1/nixos-files/nixos` while the directories sit at the new names: the archive
+silently creates a fresh old-named directory and writes there, and the rotation reports its
+sync target missing and moves on. Both failures are quiet, which is the same shape as H1.
+Inverse `mv`s first, then the generation.
+
+Part 4 is reversible by those inverse `mv`s while only the SSD and vault have moved. Once the
 T7 has been renamed too, rolling back means unlocking that vault again, so treat Part 4 step
 3 as the point of no cheap return.
 
