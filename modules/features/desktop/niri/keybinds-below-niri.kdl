@@ -64,8 +64,8 @@ binds {
     // Push-to-talk, none of it niri's: niri fires binds on press and never reports the
     // release, so hold-to-talk cannot be a compositor bind (ai/voxtype/). Right Ctrl
     // arrives at voxtype's listener as F13, which input/mac-keys.nix job 6 modmaps it
-    // into; the other two are read straight off evdev by ptt-watcher.py. Alt+Grave and
-    // Alt+Shift+Grave are deliberately NOT repeated here - they are real binds in
+    // into; the other two are read straight off evdev by ptt-watcher.py. Ctrl+Grave and
+    // Ctrl+Shift+Grave are deliberately NOT repeated here - they are real binds in
     // config.kdl, the ones that swallow the chord from apps, and the sheet already
     // lists them from there.
     //
@@ -73,7 +73,7 @@ binds {
     // its column; the reasoning lives in these comments, not in the sheet.
     RightCtrl   hotkey-overlay-title="Dictation: hold to talk, games included" { spawn "true"; }
     MouseMiddle hotkey-overlay-title="Dictation: hold 0.5s to talk, off in fullscreen" { spawn "true"; }
-    Escape      hotkey-overlay-title="Dictation: stops the Alt+Shift+` latch" { spawn "true"; }
+    Escape      hotkey-overlay-title="Dictation: stops the Ctrl+Shift+` latch" { spawn "true"; }
 
     // #"Mac Keys"
 

@@ -521,7 +521,7 @@ binds {
     //   CTRL, anywhere; shortcut Ctrl is the left one. The only trigger that works
     //   inside a fullscreen game, which is why there is no separate fullscreen
     //   dictation key.
-    //   ALT+GRAVE (hold to talk) and ALT+SHIFT+GRAVE (latch: one tap records until a
+    //   CTRL+GRAVE (hold to talk) and CTRL+SHIFT+GRAVE (latch: one tap records until a
     //   bare Escape stops it), plus MIDDLE MOUSE (held 0.5s) - watched by
     //   ai/voxtype/ptt-watcher.py calling `voxtype record`; all stop while a
     //   fullscreen window is focused.
@@ -549,8 +549,15 @@ binds {
     // so the chords do no dictation there either. A per-app copy of the old Hyper+Z
     // swallow in dev/shell/ghostty.nix lasted an hour before being reverted for the
     // same reason; Hyper+Z itself was retired with the trigger move.
-    Alt+Grave repeat=false allow-inhibiting=false hotkey-overlay-title="Dictation: hold to talk [Alt+`]" { spawn "true"; }
-    Alt+Shift+Grave repeat=false allow-inhibiting=false hotkey-overlay-title="Dictation: latch, Escape stops [Alt+Shift+`]" { spawn "true"; }
+    //
+    // CTRL IS THE ONE BARE-CTRL CHORD PAIR THIS CONFIG TAKES (2026-09-15, off Alt).
+    // Ctrl is the modifier applications reserve, and a swallow is total: Ctrl+` and
+    // Ctrl+Shift+` now reach no client at all. That is affordable only because nothing
+    // installed here binds either - the chord is an editor terminal toggle elsewhere
+    // (VS Code, JetBrains), and neither is on this machine. Check that before adding a
+    // program, not after. Alt+Grave and Alt+Shift+Grave are unbound again as a result.
+    Ctrl+Grave repeat=false allow-inhibiting=false hotkey-overlay-title="Dictation: hold to talk [Ctrl+`]" { spawn "true"; }
+    Ctrl+Shift+Grave repeat=false allow-inhibiting=false hotkey-overlay-title="Dictation: latch, Escape stops [Ctrl+Shift+`]" { spawn "true"; }
 
     // #"Screenshots & Capture"
 
@@ -689,8 +696,9 @@ binds {
     // Mod+Shift+Grave lesson below is the remedy if a fall-through ever
     // misbehaves, not a reason to swallow it preemptively.
     //
-    // Alt+Grave / Alt+Shift+Grave belong to dictation (see the voxtype swallows
-    // above); Alt+Apostrophe stays deliberately unbound beside them.
+    // Alt+Grave / Alt+Shift+Grave held dictation from 2026-08-19 to 2026-09-15 and are
+    // unbound again now that it sits on Ctrl+Grave (the voxtype swallows above), so they
+    // fall through to the focused app; Alt+Apostrophe stays deliberately unbound too.
     Alt+Tab hotkey-overlay-title="Quick Switcher" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "quickSwitch"; }
     Alt+Shift+Tab hotkey-overlay-title="Quick Switcher Backwards" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "quickSwitchBack"; }
     // The window lists (`>win` / `>dwin`) as STATIC browsable menus (2026-08-19): open and stay open, no

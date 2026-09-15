@@ -44,7 +44,8 @@ does not do, the vkms-era notes state what a parking output must satisfy. Kept o
 measurement provenance (strace counts, meter sessions, a quoted journald incident), version
 pins, and example strings, because a date that says how stale a number might be is data.
 Two stale key names surfaced during the rewrite and were corrected against the live config
-(the watcher triggers are middle mouse and Alt+Grave).
+(the watcher triggers were middle mouse and Alt+Grave; the chord moved to Ctrl+Grave on
+2026-09-15).
 
 **S7. The invariants are mechanism, not discipline.** `.githooks/pre-commit` gates every
 commit: the three tree diffs, the no-README-citation grep in both spellings, the

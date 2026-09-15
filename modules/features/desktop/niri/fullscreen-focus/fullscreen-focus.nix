@@ -20,7 +20,7 @@
 #     (input/mac-keys.nix keeps every synthetic Ctrl on the left), so dictation inside a
 #     game is simply safe. That retired a second voxtype daemon triggered by Hyper+Space,
 #     which existed only because the old PTT key was Left Ctrl, i.e. crouch. The WATCHER
-#     triggers (middle mouse, Alt+Grave; ai/voxtype/ptt-watcher.py) are still stopped
+#     triggers (middle mouse, Ctrl+Grave; ai/voxtype/ptt-watcher.py) are still stopped
 #     (pauseUnits): a button has no left and right side to separate, its 0.5s hold has
 #     no movement-cancel, and the unconsumed chord would reach the game, so a melee bind
 #     or a drag would dictate into it.
@@ -139,7 +139,7 @@
             middle-mouse trigger is a 0.5s hold with no movement-cancel, so a melee bind
             held a beat too long, or any middle-drag, would start dictation, duck the game's
             audio and type the transcript into it (a mouse button cannot be given a side the
-            way Ctrl can), and its Alt+Grave chords are not consumed while sealed in (the
+            way Ctrl can), and its Ctrl+Grave chords are not consumed while sealed in (the
             swallow binds live in config.kdl, which is exactly what this daemon strips), so
             the game would see them while dictation ran.
           '';

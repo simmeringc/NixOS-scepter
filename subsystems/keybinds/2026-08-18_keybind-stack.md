@@ -1,11 +1,12 @@
 # 2026-08-18_keybind-stack.md: every layer between a keypress and an action
 
-_Snapshot: 2026-08-18, amended 2026-08-19, 2026-08-25 and 2026-09-04. Status: **lock moved to
+_Snapshot: 2026-08-18, amended 2026-08-19, 2026-08-25, 2026-09-04 and 2026-09-15. Status: **lock moved to
 `Mod+Shift+L`, LIVE and verified in the sheet; cheatsheet regrouped, LIVE (fc8900c); Caps+Z
 dictation trigger and the Escape restore LIVE and verified after the switch (a3009c0, 676d200);
 Hyper+Z was SWALLOWED by a niri bind (1c127e8) after it backgrounded terminals for a day, then
 RETIRED 2026-08-19 with the dictation move to Alt+Grave, so `config.kdl` carries no Hyper+Z
-bind today (the swallow shape lives on under Alt+Grave and Alt+Shift+Grave).
+bind today (the swallow shape lives on under the dictation chords, which moved again on
+2026-09-15 to Ctrl+Grave and Ctrl+Shift+Grave).
 The sheet is COMPLETE as of 2026-08-19: the keys that are not niri binds are documented in
 `keybinds-below-niri.kdl`, verified in the panel, and the whole stack now has one window.**
 Subject:
@@ -70,7 +71,8 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 | Mod+Alt+key | Workspaces 1-9 and 0 for the tenth, N/Q/R — plus clipboard history on C, the global window menu (Space), and the text LINE ops: start/end of line (arrows), delete to line start/end (BackSpace/Delete) |
 | Mod+Alt+Shift+key | Move window to workspace 1-9 (0 for the tenth), the clipboard walk forward one entry (C), and select to start/end of line (arrows) |
 | Hyper+key (Caps held = Mod+Ctrl+Alt+Shift) | Capture ladder 1-6, lane ops N/R/Q, tool E (P left 2026-08-23 with the PiP size keys; the Z swallow was retired 2026-08-19 with the Alt+Grave move, see below) |
-| Alt+key | The quick switcher (Tab, Shift+Tab — ours, the strip as pages; it held these chords in 2026-08-19's design too, lost them 2026-08-22, and took them back 2026-08-25), dictation (Grave holds, Shift+Grave latches until Escape - 2026-08-19, replacing Caps+Z), and the text WORD ops: word left/right (arrows), select word left/right (Shift+arrows) |
+| Alt+key | The quick switcher (Tab, Shift+Tab — ours, the strip as pages; it held these chords in 2026-08-19's design too, lost them 2026-08-22, and took them back 2026-08-25) and the text WORD ops: word left/right (arrows), select word left/right (Shift+arrows). Grave and Shift+Grave carried dictation from 2026-08-19 to 2026-09-15 and are unbound again |
+| Ctrl+key | Dictation, and nothing else: Grave holds to talk, Shift+Grave latches until Escape (2026-09-15, moved off Alt). The only bare-Ctrl chords this config claims, and the swallow is total — Ctrl+` and Ctrl+Shift+` reach no client at all. Affordable because nothing installed here binds either; check that before adding a program that does (it is the VS Code / JetBrains terminal toggle) |
 | Super+letter (xremap keymap) | The mac clipboard set C/V/X/A/Z(+Shift), browser brackets. Ghostty exempt |
 
 **Text traversal is a two-rung ladder, and CTRL IS NOT A RUNG.** Alt moves by word,
@@ -201,7 +203,9 @@ evdev *below* the compositor. niri needs an action and has no no-op, hence `spaw
 a different modifier set, misses the bind, and passes through untouched.
 
 _Amended 2026-09-04: the Hyper+Z bind itself is gone, retired 2026-08-19 with the Alt+Grave
-move; the same swallow shape now carries Alt+Grave and Alt+Shift+Grave._
+move; the same swallow shape now carries the dictation chords. Amended 2026-09-15: those
+chords moved onto Ctrl, so the two swallow binds read `Ctrl+Grave` and `Ctrl+Shift+Grave`;
+Alt+Grave and Alt+Shift+Grave are unbound and fall through to the focused app again._
 
 **Layer 2 cannot do this job** even though it is the grabber: `ptt-watcher.py` reads the
 chord off xremap's *own virtual device*, so an xremap rule that consumed it would take
@@ -285,7 +289,8 @@ move):
 A key that is not in a `binds{}` block could not appear in the sheet at all, and most of
 this stack is not: push-to-talk is a hold, the mac layer is rewritten by xremap before
 niri sees the chord, and the fullscreen exits live in a config swapped in at runtime.
-Two of them arrived by accident — the Alt+Grave and Alt+Shift+Grave swallows *are* binds,
+Two of them arrived by accident — the dictation swallows *are* binds (Alt+Grave and
+Alt+Shift+Grave then, Ctrl+Grave and Ctrl+Shift+Grave since 2026-09-15),
 so their `hotkey-overlay-title` puts those triggers in the sheet for free — and the rest
 were simply missing. A third kind turned up on 2026-08-25: keys that are only keys while
 a surface is already open (the recent-windows scope row, `S` / `A` / `W` / `O`), which
@@ -407,6 +412,7 @@ Alt+Grave's visual previews are unbound, redundant next to Mod+Grave / Mod+Shift
 app cycling and the sessions above. Later the same day both chords went to dictation:
 Alt+Grave holds to talk, Alt+Shift+Grave latches until a bare Escape, replacing Caps+Z
 and its Hyper+Z swallow (the watcher's exact-modifier check keeps them apart; the niri
-swallow binds keep them from the apps). The switcher also opens preselecting the
+swallow binds keep them from the apps). Both moved again on 2026-09-15, to Ctrl+Grave and
+Ctrl+Shift+Grave, leaving the Alt pair unbound. The switcher also opens preselecting the
 neighbor of the focused window, so the first Tab of a held cycle already has somewhere
 to land.
