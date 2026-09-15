@@ -363,9 +363,12 @@ use is real.
 - [x] **`sudo tailscale lock status`**: trusted set confirmed 2026-09-03, and again
       2026-09-15 after the Mac's node was replaced; this box's key and the current Mac's
       `tlpub:2f1be775...`, both dead keys removed.
-- [x] **Tailnet-lock disablement secret** in Bitwarden. Open since 2026-08-19; the operator
-      confirmed it on 2026-09-15 before touching the lock. Not verifiable from this box,
-      so it rests on that check alone: re-confirm it before any future lock change.
+- [ ] **Tailnet-lock disablement secret** in Bitwarden. Open since 2026-08-19. The operator
+      reported checking it on 2026-09-15 before the lock was changed, in passing rather
+      than as a deliberate verification, and it cannot be verified from this box at all.
+      Left open on purpose: this is the one secret that recovers a total loss of signing
+      keys, and "someone said yes once" is not the standard it deserves. Close it by
+      looking at the Bitwarden item and writing down which item holds it.
 - [ ] **Delete the `nixos-live*` nodes and the old `nixos` entry** in the admin console, if
       not already done (root-reinstall throwaways).
 - [x] **Mosh over Tailscale SSH**: closed 2026-09-04 without the test. mosh needs the

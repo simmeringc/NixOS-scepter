@@ -33,7 +33,12 @@
       # `or false` because the standalone Home Manager entry point (hosts/home.nix) injects
       # only a roles stub for osConfig, with no my.network in it. Without this the
       # `home-manager switch --flake ~/nixos#simmeringc` path fails to evaluate.
-      enabled = osConfig.my.network.tailscale.enable or false;
+      # Also gated on xdg.userDirs, and that is not belt-and-braces. With user-dirs off,
+      # `xdg.userDirs.download` falls back to its stock default of ~/Downloads, and the
+      # ExecStartPre below would then CREATE that folder - manufacturing the very
+      # directory desktop/user-dirs.nix exists to replace, on a host that never asked for
+      # it. Better to have no Taildrop receiver than a surprise second download folder.
+      enabled = (osConfig.my.network.tailscale.enable or false) && config.xdg.userDirs.enable;
       dir = config.xdg.userDirs.download;
     in
     {
@@ -42,15 +47,24 @@
           Unit = {
             Description = "Receive Taildrop files into ${dir}";
             Documentation = "https://tailscale.com/kb/1106/taildrop";
-            After = [ "network-online.target" ];
-            Wants = [ "network-online.target" ];
+            # Deliberately no After/Wants on network-online.target: that is a SYSTEM unit
+            # and this is a USER one, where it does not exist (`systemctl --user` reports
+            # even network.target as not-found). Ordering against it would be a dead
+            # reference that reads as a dependency. Restart below is the real mechanism -
+            # if tailscaled is not up yet the command fails and is retried.
           };
           Service = {
             Type = "simple";
-            # The directory is created here as well as by user-dirs.nix, so the unit does
-            # not depend on activation order or on the graphical role having set it.
-            ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArg dir}";
-            ExecStart = "${lib.getExe pkgs.tailscale} file get --loop --verbose --conflict=rename ${lib.escapeShellArg dir}";
+            # mkdir as well as user-dirs.nix's own createDirectories, so the unit does not
+            # depend on activation order - only that the directory it was told about is
+            # there by the time the receiver starts.
+            #
+            # Not escapeShellArg: no shell runs here, systemd parses this line itself,
+            # and that function's escaping of an embedded apostrophe (`'\''`) is shell
+            # syntax systemd would not understand. The path is repo-controlled (the option
+            # below), so plain interpolation is the honest form. It must contain no space.
+            ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p ${dir}";
+            ExecStart = "${lib.getExe pkgs.tailscale} file get --loop --verbose --conflict=rename ${dir}";
 
             # tailscaled restarts, the tailnet drops, the machine suspends. None of those
             # should end the receiver for good.
