@@ -9,8 +9,9 @@ where tailcat, Tailscale's account-free sibling, does and does not fit._
 
 _**Amended 2026-09-15: the Mac is a different node now.** `174-macbook-pro-2024` was
 deleted, its signing key `tlpub:a186ab17...` removed from the lock, and the current Mac
-`conners-macbook-pro` (`100.64.0.3`) added as a signer with its own key
-`tlpub:2f1be775...`. Section 3 carries what that exposed: **a reinstall silently drops
+(`100.64.0.3`) added as a signer with its own key
+`tlpub:2f1be775...`. That node came back from the reinstall as `conners-macbook-pro` and
+was renamed **`174-macbook-26`** the same day, which is its name now. Section 3 carries what that exposed: **a reinstall silently drops
 signer status while the admin console keeps showing the badge on the dead node.** Every
 `174-macbook-pro-2024` below is history; the address, the MagicDNS name and the key all
 changed with it._
@@ -37,7 +38,7 @@ and survives reboots and rebuilds, but not a root wipe (section 4).
 | node | address | name | notes |
 |---|---|---|---|
 | this box | `100.64.0.2` | `nixos.tail-example.ts.net` | new since the 2026-09-03 reinstall; was `100.64.0.1` before it |
-| MacBook | `100.64.0.3` | `conners-macbook-pro.tail-example.ts.net` | the other signing node; the Moonlight, SSH and mic client. Was `100.64.0.4` / `174-macbook-pro-2024` until 2026-09-15, when that node was deleted |
+| MacBook | `100.64.0.3` | `174-macbook-26.tail-example.ts.net` | the other signing node; the Moonlight, SSH and mic client. Was `100.64.0.4` / `174-macbook-pro-2024` until 2026-09-15, when that node was deleted; briefly `conners-macbook-pro` between the reinstall and the rename |
 
 Nothing else is a node. The phone that `services/immich.nix` and `network/syncthing.nix`
 describe reaching this machine "over Tailscale" is not on the tailnet as of this writing;
@@ -48,7 +49,7 @@ those paths are designed, not exercised (section 5).
 is the Denver DERP (`Relay: den`). `tailscale ping <peer>` says which is in use.
 
 **Names.** MagicDNS is on tailnet-wide and this node accepts it (`CorpDNS: true`), so
-`nixos` and `conners-macbook-pro` resolve from either end, with `tail-example.ts.net` as a
+`nixos` and `174-macbook-26` resolve from either end, with `tail-example.ts.net` as a
 search domain and `ts.net` split-routed to Tailscale's resolver. No other resolvers are
 pushed: ordinary DNS stays the system's. Prefer the name over the `100.x` address in
 anything that persists (a script default, a client's saved host), because the address

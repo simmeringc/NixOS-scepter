@@ -20,15 +20,19 @@ alone: the case `2026-08-19_machine-rebuild.md` set aside when it said to keep t
 ## Scope
 
 The machine is named `nixos`. It becomes `174-nixos-26`, matching the Mac's
-`174-macbook-pro-2024` on the tailnet.
+`174-macbook-26` on the tailnet under one scheme, `174-<machine>-<year>`. (This originally
+read `174-macbook-pro-2024`, the Mac's name when the plan was written; see the amendment
+below.)
 
-**Amended 2026-09-15, later the same day: the thing this name was matching is gone.** The
-Mac was reinstalled and its old node deleted; it is `conners-macbook-pro` on the tailnet
-now (`../network/2026-09-03_tailnet-and-tailcat.md`, the 2026-09-15 amendment). So
-`174-nixos-26` would match nothing, and the `174-` prefix would be the only survivor of a
-convention with one member. The rename has not been carried out. Decide the name again
-before running any of the plan below: the procedure is unaffected and still correct
-whatever name is chosen, but the reason given here for *this* name no longer holds.
+**Amended 2026-09-15, later the same day, twice: read the second half.** First: the Mac
+was reinstalled and its old node `174-macbook-pro-2024` deleted, so for a few hours the
+name this plan was matching did not exist and the rationale looked dead.
+
+**Then the Mac was renamed `174-macbook-26`, which makes the convention explicit rather
+than inherited.** It is no longer "match the Mac's existing name"; it is a scheme,
+`174-<machine>-<year>`, and both machines are named by it: `174-macbook-26` and
+`174-nixos-26`. The plan below stands as written and its name is the right one. The rename
+of this box has still not been carried out: only the Mac has moved.
 
 Not covered: the git repository (`simmeringc/NixOS-scepter` on GitHub) and the local checkout
 (`~/nixos`), which are named for the operating system and the repo, not for this machine.

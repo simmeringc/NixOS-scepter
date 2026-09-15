@@ -222,7 +222,7 @@ Ownership survives numerically (first user is uid 1000 on both installs); if `ls
 
 ### R6. Rejoin the world
 
-- **Tailnet:** `sudo tailscale up`, then on the MacBook (`174-macbook-pro-2024`, the
+- **Tailnet:** `sudo tailscale up`, then on the MacBook (`174-macbook-26`, the
   other signing node): `tailscale lock sign nodekey:<hex>`; the pending key shows in
   `tailscale lock status` on either end. Delete the dead machine's node in the admin
   console. Both nodes hold signing keys, so either can bless the other's successor; if
