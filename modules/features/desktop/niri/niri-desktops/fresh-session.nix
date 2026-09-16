@@ -15,7 +15,7 @@
 #
 # Declared in the NixOS class and set by the host, like sessionRecovery
 # (workspace-layout/workspace-layout.nix), so the switch is one readable line in
-# modules/hosts/nixos.nix. Gated on the niri desktop; the osConfig reads use an `or`
+# modules/hosts/nixos-scepter.nix. Gated on the niri desktop; the osConfig reads use an `or`
 # default for the standalone Home Manager path.
 {
   flake.modules.nixos.desktop =

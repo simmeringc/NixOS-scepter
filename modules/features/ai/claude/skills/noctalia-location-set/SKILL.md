@@ -13,7 +13,7 @@ Everything is declared, in two files:
 
 | What | Where | Effect |
 |---|---|---|
-| City, latitude, longitude, units | `modules/hosts/nixos.nix` (`my.desktop.location`) | Noctalia's weather card, its forecast coordinates and its temperature unit, plus Mousam's city and unit system |
+| City, latitude, longitude, units | `modules/hosts/nixos-scepter.nix` (`my.desktop.location`) | Noctalia's weather card, its forecast coordinates and its temperature unit, plus Mousam's city and unit system |
 | Time zone | `modules/features/base/locale.nix` (`time.timeZone`) | every clock: bar, lock screen, calendar, shell |
 
 The option is declared in `modules/features/desktop/location.nix`; its two consumers are
@@ -54,7 +54,7 @@ Prefer the city center the geocoder returns over a home address.
 
 ## Step 2 - edit the two files
 
-In `modules/hosts/nixos.nix`, the whole attribute set:
+In `modules/hosts/nixos-scepter.nix`, the whole attribute set:
 
 ```nix
 my.desktop.location = {
@@ -86,7 +86,7 @@ to be down while the change lands:
 
 ```bash
 systemctl --user stop noctalia-shell      # bar disappears; niri and every window are untouched
-sudo nixos-rebuild switch --flake ~/nixos#nixos
+sudo nixos-rebuild switch --flake ~/nixos#nixos-scepter
 systemctl --user start noctalia-shell     # seeds cache + settings BEFORE the shell reads them
 ```
 
@@ -149,7 +149,7 @@ commit rules in `~/.claude/CLAUDE.md` (Conventional Commits, no trailer naming a
 model, or session).
 
 ```bash
-git -C ~/nixos add modules/hosts/nixos.nix modules/features/base/locale.nix
+git -C ~/nixos add modules/hosts/nixos-scepter.nix modules/features/base/locale.nix
 git -C ~/nixos diff --cached --stat     # must show only these two
 git -C ~/nixos commit -m "feat(location): move this machine to <place>"
 git -C ~/nixos push

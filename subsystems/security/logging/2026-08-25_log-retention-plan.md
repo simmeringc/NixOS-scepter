@@ -274,7 +274,7 @@ The recorder's own volume was the first casualty of the recorder's own reader.
 _2026-09-02: generations went 56 -> 256 (64 GB). With the vault parked and the archive
 off, the SSD window was the only window again, so it was sized as retention: two weeks at
 the measured busy rate of 58 generations over three days (the host comment in
-`modules/hosts/nixos.nix`). It stays at 256 after the archive's move to the SSD._
+`modules/hosts/nixos-scepter.nix`). It stays at 256 after the archive's move to the SSD._
 
 ## Amendment 2026-09-03: the archive moved to the root SSD
 

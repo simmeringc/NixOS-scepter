@@ -15,7 +15,7 @@ reinstall (`2026-09-03_root-reinstall.md`), which was a partial rehearsal of thi
 wipe, encrypt, install and rebuild ran; the restore into an empty `/home` (R4) did not, and
 has still never been rehearsed. Restic is off by decision since 2026-09-02, so R3 and R4
 now start by turning it on (one host line) or running restic by hand with the sops values.
-R1's advice about `hardware/nixos.nix` is inverted below: the file now carries the root
+R1's advice about `hardware/nixos-scepter.nix` is inverted below: the file now carries the root
 layout and must be kept._
 
 ## Scope
@@ -120,8 +120,11 @@ age key, and (for the vault disk, if it needs reformatting) the LUKS passphrase.
 
 ### R1. Triage the hardware fork
 
-- **Same machine, new/wiped root disk:** keep the hostname `nixos` and the host file.
-  **Keep `hardware/nixos.nix`.** _Amended 2026-09-04, inverting the earlier advice here
+- **Same machine, new/wiped root disk:** keep the hostname and the host file. _Amended
+  2026-09-16: this read "keep the hostname `nixos`"; the host was renamed `nixos-scepter`
+  that day (`2026-09-15_hostname-change.md`), which is the identity-change case this record
+  set aside. The advice stands as a rule: a reinstall keeps whatever the hostname is._
+  **Keep `hardware/nixos-scepter.nix`.** _Amended 2026-09-04, inverting the earlier advice here
   ("delete it before the first rebuild", written when the file was a plain by-uuid scan
   of the old disk). Since 2026-09-03 its bottom half is the authored disko layout of the
   LUKS2 root, which names the disk by id and needs no UUIDs; `nix-init.sh` regenerates
@@ -138,7 +141,7 @@ age key, and (for the vault disk, if it needs reformatting) the LUKS passphrase.
 
 ### R2. Install a minimal NixOS
 
-_Superseded 2026-09-03: disko landed and the layout is in `hardware/nixos.nix`. The
+_Superseded 2026-09-03: disko landed and the layout is in `hardware/nixos-scepter.nix`. The
 install is now the procedure in `2026-09-03_root-reinstall.md` (the disko format script,
 then `nixos-install --flake` from the live USB; `nixos-anywhere` was dropped because it
 needs a second machine and the USB can run both commands itself). What follows is the
@@ -161,7 +164,7 @@ mkdir -p ~/.config/sops/age
 # sops.nix sets age.generateKey = false, so nothing will mint a substitute
 chmod 600 ~/.config/sops/age/keys.txt
 
-# same-machine reinstall: keep hardware/nixos.nix (see R1); it holds the root layout
+# same-machine reinstall: keep hardware/nixos-scepter.nix (see R1); it holds the root layout
 
 bash ~/nixos/nix-init.sh                  # scan + git add + nixos-rebuild switch
 passwd                                    # same password as before if the keyring matters
@@ -196,7 +199,7 @@ sudo sh -c 'set -a; . /run/secrets/restic/b2-env-ssd1; set +a
 
 # Home Manager's symlinks now point at store paths from the OLD machine; one more
 # switch relinks them against this machine's store
-sudo nixos-rebuild switch --flake ~/nixos#nixos
+sudo nixos-rebuild switch --flake ~/nixos#nixos-scepter
 sudo systemctl start restic-backups-ssd1.timer restic-backups-hdd1.timer
 ```
 
@@ -222,7 +225,7 @@ Ownership survives numerically (first user is uid 1000 on both installs); if `ls
 
 ### R6. Rejoin the world
 
-- **Tailnet:** `sudo tailscale up`, then on the MacBook (`174-macbook-26`, the
+- **Tailnet:** `sudo tailscale up`, then on the MacBook (`macos-lodestar`, the
   other signing node): `tailscale lock sign nodekey:<hex>`; the pending key shows in
   `tailscale lock status` on either end. Delete the dead machine's node in the admin
   console. Both nodes hold signing keys, so either can bless the other's successor; if

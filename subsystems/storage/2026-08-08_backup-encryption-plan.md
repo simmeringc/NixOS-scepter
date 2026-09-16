@@ -310,7 +310,7 @@ This is a **desktop**, not a laptop. Earlier drafts said laptop throughout and t
 model was written around a machine that travels; it does not.
 
 - NVMe (`nvme0n1`): Tier 1 primary. **LUKS2 + btrfs since 2026-09-03**, declared in
-  `hardware/nixos.nix`; ext4 and unencrypted before that, with the age key in the clear.
+  `hardware/nixos-scepter.nix`; ext4 and unencrypted before that, with the age key in the clear.
 - 4 TB WD Blue on SATA: the Tier 2 primary, LUKS + btrfs at `/mnt/hdd-1`. Details, phases and
   hardware constraints in `2026-08-16_media-vault-plan.md`. It is SMR, which forbids a
   restic *repository* on the disk; the repo lives in B2, so this is satisfied.

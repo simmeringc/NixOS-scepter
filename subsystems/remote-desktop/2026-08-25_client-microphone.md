@@ -57,7 +57,8 @@ leaves the house and is encrypted regardless of where it goes.
 
 _Amended 2026-09-03:_ the address in the diagram is the pre-reinstall node's. The root
 reinstall that day minted a new node, now `100.64.0.2`, so the sender's default was changed
-from the address to the MagicDNS name `nixos.tail-example.ts.net`, which follows the machine
+from the address to the MagicDNS name `nixos-scepter.tail-example.ts.net` (`nixos.tail-example.ts.net` until the
+2026-09-16 rename), which follows the machine
 through reinstalls. The tailnet itself is `subsystems/network/2026-09-03_tailnet-and-tailcat.md`.
 
 ## How to run it

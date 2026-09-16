@@ -6,7 +6,7 @@ not arm that build for the next unrelated switch.** The sidebar on the running m
 unchanged apart from one new bookmark. Subject:
 `modules/features/storage/file-manager/dolphin/` (`kio-places-sections.patch`,
 `places-sections.nix`, `user-places.xbel`) and the option flip in
-`modules/hosts/nixos.nix`. Everything marked verified below was read out of kio 6.28.0's
+`modules/hosts/nixos-scepter.nix`. Everything marked verified below was read out of kio 6.28.0's
 own source, this machine's store, or its journal on 2026-08-21._
 
 _Amended 2026-08-28. **This landed: the option is ON, the build finished, and the patched
@@ -78,7 +78,7 @@ rename the one section, never add a second.
 - **`user-places.xbel`** - `~/inbox` added with `GroupName=Places`, placed after `trash:/`.
   It has to be the LAST local bookmark: anywhere earlier and the header splits the System
   list in two instead of opening a section below it.
-- **`modules/hosts/nixos.nix`** - the option, committed `false`. One word turns it on.
+- **`modules/hosts/nixos-scepter.nix`** - the option, committed `false`. One word turns it on.
 
 ## Verified
 

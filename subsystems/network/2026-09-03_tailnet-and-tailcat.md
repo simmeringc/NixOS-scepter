@@ -11,7 +11,7 @@ _**Amended 2026-09-15: the Mac is a different node now.** `174-macbook-pro-2024`
 deleted, its signing key `tlpub:a186ab17...` removed from the lock, and the current Mac
 (`100.64.0.3`) added as a signer with its own key
 `tlpub:2f1be775...`. That node came back from the reinstall as `conners-macbook-pro` and
-was renamed **`174-macbook-26`** the same day, which is its name now. Section 3 carries what that exposed: **a reinstall silently drops
+was renamed **`174-macbook-26`** the same day, and **`macos-lodestar`** on 2026-09-16, which is its name now. Section 3 carries what that exposed: **a reinstall silently drops
 signer status while the admin console keeps showing the badge on the dead node.** Every
 `174-macbook-pro-2024` below is history; the address, the MagicDNS name and the key all
 changed with it._
@@ -31,14 +31,14 @@ before trusting a figure.
 
 Tailscale, on the hosted control plane, one account, one tailnet: `tail-example.ts.net`.
 The daemon and CLI come from `network/tailscale.nix`, enabled by
-`my.network.tailscale.enable` in `hosts/nixos.nix`. Login is one interactive
+`my.network.tailscale.enable` in `hosts/nixos-scepter.nix`. Login is one interactive
 `sudo tailscale up` per install; identity then lives in `/var/lib/tailscale/tailscaled.state`
 and survives reboots and rebuilds, but not a root wipe (section 4).
 
 | node | address | name | notes |
 |---|---|---|---|
-| this box | `100.64.0.2` | `nixos.tail-example.ts.net` | new since the 2026-09-03 reinstall; was `100.64.0.1` before it |
-| MacBook | `100.64.0.3` | `174-macbook-26.tail-example.ts.net` | the other signing node; the Moonlight, SSH and mic client. Was `100.64.0.4` / `174-macbook-pro-2024` until 2026-09-15, when that node was deleted; briefly `conners-macbook-pro` between the reinstall and the rename |
+| this box | `100.64.0.2` | `nixos-scepter.tail-example.ts.net` | new since the 2026-09-03 reinstall; was `100.64.0.1` before it. Named `nixos` until the 2026-09-16 rename; same node key, so the tailnet lock signature carried over |
+| MacBook | `100.64.0.3` | `macos-lodestar.tail-example.ts.net` | the other signing node; the Moonlight, SSH and mic client. Was `100.64.0.4` / `174-macbook-pro-2024` until 2026-09-15, when that node was deleted; briefly `conners-macbook-pro` between the reinstall and the rename, then `174-macbook-26` until 2026-09-16 |
 
 Nothing else is a node. The phone that `services/immich.nix` and `network/syncthing.nix`
 describe reaching this machine "over Tailscale" is not on the tailnet as of this writing;
@@ -49,7 +49,8 @@ those paths are designed, not exercised (section 5).
 is the Denver DERP (`Relay: den`). `tailscale ping <peer>` says which is in use.
 
 **Names.** MagicDNS is on tailnet-wide and this node accepts it (`CorpDNS: true`), so
-`nixos` and `174-macbook-26` resolve from either end, with `tail-example.ts.net` as a
+`nixos-scepter` and `macos-lodestar` resolve from either end (`nixos` and `174-macbook-26` until
+2026-09-16, when both hosts were renamed), with `tail-example.ts.net` as a
 search domain and `ts.net` split-routed to Tailscale's resolver. No other resolvers are
 pushed: ordinary DNS stays the system's. Prefer the name over the `100.x` address in
 anything that persists (a script default, a client's saved host), because the address
@@ -112,7 +113,7 @@ The security register carries this as E5.
 then hands the session to UDP 60000-61000, which `programs.mosh` opens on every interface.
 Over Tailscale SSH this was unverified here (section 7).
 
-_Amended 2026-09-04: off by decision. `my.network.mosh.enable = false` in `hosts/nixos.nix`:
+_Amended 2026-09-04: off by decision. `my.network.mosh.enable = false` in `hosts/nixos-scepter.nix`:
 mosh bootstraps through an OpenSSH login, no sshd runs here, and Tailscale SSH is not that
 login, so the module was dead weight. `programs.mosh` is not enabled and UDP 60000-61000 is
 closed. Flip it together with sshd if a roaming shell is ever wanted._
@@ -373,7 +374,7 @@ use is real.
       not already done (root-reinstall throwaways).
 - [x] **Mosh over Tailscale SSH**: closed 2026-09-04 without the test. mosh needs the
       OpenSSH login it bootstraps through and no sshd runs here, so the module was dead
-      weight; `my.network.mosh.enable = false` in `hosts/nixos.nix` by decision (section 2).
+      weight; `my.network.mosh.enable = false` in `hosts/nixos-scepter.nix` by decision (section 2).
 - [ ] **The Mac's mic sender and Moonlight host** point at the new address (section 4).
 - [ ] **The phone** on the tailnet, if Immich or Syncthing over it are ever wanted for real;
       until then both modules describe a path nothing exercises.

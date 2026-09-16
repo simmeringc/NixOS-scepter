@@ -27,7 +27,7 @@ _Amended 2026-08-26: item 6 is SHIPPED as an opt-in toggle that is OFF, and a se
 rendering toggle for subpixel antialiasing ships beside it, also OFF. Both are declared in
 `modules/features/desktop/fonts.nix` as `my.desktop.fontRendering.stemDarkening.enable` and
 `my.desktop.fontRendering.subpixel.enable`, and both are set explicitly on the host in
-`modules/hosts/nixos.nix`. The rendering this machine actually runs is unchanged: grayscale,
+`modules/hosts/nixos-scepter.nix`. The rendering this machine actually runs is unchanged: grayscale,
 `hintslight`, `rgba=none`. What changed is that the two candidates are now one word apart
 instead of an edit away, so they can be tried by eye and reverted. The rewritten item 6 and
 the corrected decision below carry the detail._

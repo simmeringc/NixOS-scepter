@@ -106,7 +106,7 @@ the next start; change them in Nix. Every other xulstore key persists normally.
 ## Ops
 
 - **Change a dial or key:** edit `comms/thunderbird.nix`, `sudo nixos-rebuild switch
-  --flake ~/nixos#nixos`, restart Thunderbird. The cfg is read once at startup.
+  --flake ~/nixos#nixos-scepter`, restart Thunderbird. The cfg is read once at startup.
 - **Verify:** `cat $(dirname $(mktemp -u))/thunderbird-pane-autoconfig.log`, normally
   `/tmp`. _Amended 2026-09-04: Thunderbird runs through the application door since
   2026-08-29 (`my.apps.thunderbird`), which gives it a private `/tmp` at

@@ -179,7 +179,7 @@ only correction it takes is the `Mod+Shift+T` instruction, which is amended in p
   real.
 - `modules/features/browsers/firefox.nix`: set policy and one extension, no prefs. **Deleted
   2026-08-23**; cited here as it stood at the time of the incident.
-- `modules/hosts/nixos.nix`: `my.desktop.niri.sessionRecovery.enable = false`, and the
+- `modules/hosts/nixos-scepter.nix`: `my.desktop.niri.sessionRecovery.enable = false`, and the
   comment pointing at the workspace plan.
 - Firefox 153.0.3 as shipped by nixpkgs. Its `omni.ja` uses Mozilla's optimized jar layout,
   which standard zip readers reject, so pref *defaults* could not be confirmed from the

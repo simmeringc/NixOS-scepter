@@ -23,7 +23,7 @@
       vault = config.my.services.mediaVault;
       restic = config.my.services.restic;
       # The encrypted root, when the host has one: the initrd's LUKS entry named by
-      # hardware/nixos.nix (disko). Empty on a host without it, and the tool skips the
+      # hardware/nixos-scepter.nix (disko). Empty on a host without it, and the tool skips the
       # root steps on an empty value rather than guessing a device.
       rootLuks = config.boot.initrd.luks.devices.cryptroot.device or "";
       rotateKeys = pkgs.writeShellApplication {

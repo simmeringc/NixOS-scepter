@@ -107,7 +107,7 @@ Skip this whole step unless the change lives in `dolphinrc`. Sidebar *entries* d
 ## Step 4 - build, verify, commit
 
 ```bash
-sudo nixos-rebuild switch --flake ~/nixos#nixos
+sudo nixos-rebuild switch --flake ~/nixos#nixos-scepter
 ```
 
 Then verify, because a passing build proves nothing about this change - the seed is inert on a

@@ -391,7 +391,7 @@ Goal: get back to exactly what a fresh niri install + stock Ghostty would show, 
 every line of the work recoverable.
 
 1. **Disabled the niri clamp.** `my.desktop.niri.srgbClamp.enable = false` in
-   `modules/hosts/nixos.nix`. This drops the overlay, so the next build uses **stock nixpkgs
+   `modules/hosts/nixos-scepter.nix`. This drops the overlay, so the next build uses **stock nixpkgs
    niri** (unpatched). Takes visible effect on the next **log out / in**.
 2. **Reverted the Ghostty app-level clamp.** Restored the stock Afterglow palette in
    `modules/features/dev/shell/ghostty.nix` (the pre-clamp hex was preserved in trailing
@@ -410,7 +410,7 @@ simply no longer programmed once you re-login on stock niri.
 
 To turn the whole thing back on exactly as it was:
 
-1. `my.desktop.niri.srgbClamp.enable = true;` in `modules/hosts/nixos.nix`.
+1. `my.desktop.niri.srgbClamp.enable = true;` in `modules/hosts/nixos-scepter.nix`.
 2. `nixos-rebuild switch` (rebuilds patched niri from source, a few minutes).
 3. **Log out / in** (the pipeline is programmed at surface build, not on activation).
 4. Optionally re-apply the Ghostty app-level matrix from git history (commit `3c449a2` era) —
@@ -475,7 +475,7 @@ In rough priority order:
   `git init` + apply old patch → edit `src/backend/tty.rs` → `git diff <baseline>` → patch file.
   Keep edits line-count-neutral where possible so hunks stay valid.
 - **Build the patched niri without switching:**
-  `nix build .#nixosConfigurations.nixos.config.programs.niri.package`.
+  `nix build .#nixosConfigurations.nixos-scepter.config.programs.niri.package`.
 
 ---
 
@@ -485,7 +485,7 @@ In rough priority order:
 |------|------|
 | `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.nix` | Module: `my.desktop.niri.srgbClamp.enable` + overlay that patches the `niri` attribute. Header documents phases + rollback. **ON as of 2026-08-17 (§16.4).** (Foldered into `srgb-clamp/` beside its patch.) |
 | `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. **Carries the measured-primary matrix since 2026-08-17; the §10 constants are superseded (§16.4).** |
-| `modules/hosts/nixos.nix` | Host flip. **Set to `true`** as of 2026-08-17. |
+| `modules/hosts/nixos-scepter.nix` | Host flip. **Set to `true`** as of 2026-08-17. |
 | `modules/features/dev/shell/ghostty.nix` | Previously baked the same matrix into Ghostty's palette (app-level proof). **Reverted to stock Afterglow** and not revisited: the compositor-level clamp covers every surface, so the app-level copy has no reason to come back. |
 | `subsystems/color-management/2026-06-22_srgb-clamp-design.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. **Its primaries are EDID-derived and wrong by 3.3× (§14.6.2); read it as history, not as constants.** |
 | `subsystems/color-management/2026-07-05_srgb-clamp-results.md` | This doc: results, retrospective, parking decision, resume instructions, and the 2026-08-16 measurements + 2026-08-17 fix (§14–§16). |

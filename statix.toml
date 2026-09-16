@@ -2,12 +2,12 @@
 
 # Ignore the generated hardware scans. They are machine-generated, not ours to edit
 # or restyle. The scan is hardware/<hostname>.nix (for example
-# hardware/nixos.nix), so ignore the whole hardware/ directory rather than a filename:
+# hardware/nixos-scepter.nix), so ignore the whole hardware/ directory rather than a filename:
 # the old upstream name hardware-configuration.nix no longer exists here, and matching by
-# basename ("nixos.nix") would wrongly also silence the real host file modules/hosts/nixos.nix.
+# basename ("nixos.nix") would wrongly also silence the real host file modules/hosts/nixos-scepter.nix.
 ignore = ["hardware/"]
 
-# Allow the flat `my.x.y = ...` form in host files. The host (modules/hosts/nixos.nix) is a
+# Allow the flat `my.x.y = ...` form in host files. The host (modules/hosts/nixos-scepter.nix) is a
 # commented checklist where each `my.<area>.<name> = ...` line carries its own rationale;
 # collapsing them into one nested `my = { ... }` block to satisfy the repeated-keys lint
 # would hurt readability more than it helps.

@@ -92,6 +92,6 @@ resume and Airlock next grows.
    producing a candidate branch and a report, instead of a silent hand edit?
 2. Can Airlock at least *watch* Ring 3 (extension lists, plugin manifests, Steam
    runtime version) so changes there land in a report even if nothing gates them?
-3. Re-arm `autoPull` (`modules/hosts/nixos.nix`), and reconsider the trusted-inputs
+3. Re-arm `autoPull` (`modules/hosts/nixos-scepter.nix`), and reconsider the trusted-inputs
    list now that herdr — the one input that motivated the unknown-input quarantine
    comment — is gone.

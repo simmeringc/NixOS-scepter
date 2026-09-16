@@ -1,8 +1,9 @@
 # 2026-09-15_hostname-change.md: renaming this machine to `nixos-scepter`
 
-_Written 2026-09-15. Status: **PLAN, not executed.** Nothing below has run; the machine is
-still `nixos`. Every count and file:line was read out of the repo and the live system on the
-day of writing; re-grep before executing rather than trusting the numbers._
+_Written 2026-09-15. Status: **EXECUTED 2026-09-16.** The machine is `nixos-scepter` from
+generation 32 (`2026-09-16_11h41m17s-nixos-scepter-workstation-niri-26.11`, revision
+`b8403fc`). Every count and file:line below was read on the day of writing; the execution
+notes at the end record where reality differed._
 
 _Scope is the host identity and everything that names it: the host declaration, the code
 that hardcodes the old name, the network identity, the state that copied the hostname once,
@@ -199,7 +200,10 @@ that has already moved without it.
 **Tailscale, this box: the OS hostname is the input, so do not touch the console.** The node
 reports `HostName: "nixos"` today, giving `nixos.tail-example.ts.net`. tailscaled reports the
 OS hostname at start, so the machine name follows to `nixos-scepter` and MagicDNS becomes
-`nixos-scepter.tail-example.ts.net` on its own. The exception is a name set by hand in the admin
+`nixos-scepter.tail-example.ts.net`: **but only at a daemon start, and the switch does not
+cause one.** Verified 2026-09-16 by diffing `tailscaled.service` between the running and the
+built generation: byte-identical, so activation leaves the daemon running with the old name.
+After the switch: `sudo systemctl restart tailscaled`, then read it back. The exception is a name set by hand in the admin
 console, which **pins** the machine name and wins over the OS from then on. Nothing is pinned
 today (confirm with `tailscale status --json` rather than assuming) and renaming there
 instead of letting the rebuild carry it would pin this node's name permanently, which is the
@@ -416,6 +420,7 @@ No step needs a drive connected, and nothing is left pending.
 ```sh
 hostnamectl | grep 'Static hostname'          # nixos-scepter
 cat /etc/hosts                                # 127.0.0.2 nixos-scepter, regenerated
+sudo systemctl restart tailscaled                                     # the switch does not
 tailscale status --json | grep -E '"HostName"|"DNSName"' | head -2   # this box
 tailscale status | grep -iE 'nixos-scepter|macos-lodestar'   # both, after the Mac moves
 nixos-rebuild list-generations | head -2      # new label carries nixos-scepter
@@ -475,3 +480,39 @@ last.
 - **`~/nixos-logs` and `nixos-files/` now outlive a host rename**, which is the point of
   their names but was not written down anywhere until this plan had to decide it. The place
   it belongs is the `log-archive.nix:80` comment, which Part 7 corrects.
+
+## Execution notes, 2026-09-16
+
+What differed from the plan, in the order it was hit:
+
+- **H3 fired first, as predicted.** The running shell still carried the old `nr` alias and
+  `nixos-rebuild` refused `nixosConfigurations."nixos"`. Loud, harmless, fixed by using the
+  full command; new shells have the corrected alias.
+- **H2 was overstated.** `updates.enable = true` but `updates.autoPull = false` on this host,
+  so there is no `security-manager` timer here; a stale `flakeHost` would have failed a
+  *manual* `pull`, in front of someone. The fix (`default = config.networking.hostName`) is
+  right regardless. A second copy of the same hardcode, `: "${HOST:=nixos}"` in
+  `update-pipeline.sh`, the shell-side fallback for a `config.json` without `flakeHost`, was
+  found in review and now falls back to `$(uname -n)`.
+- **R1, the tailscaled restart, was real** (Part 3 above): after the switch `tailscale
+  status` still reported `nixos` from a daemon started the previous evening.
+- **Part 5:** Syncthing renamed with the user service stopped (`config.xml` line 2, the
+  self device), restarted clean. The bounded state sweep found only the Sunshine web
+  username (left, a credential) and Syncthing's own `config.xml.v0` migration backup
+  (left). The sweep as written walks the Cryptomator FUSE mount under `~/.local/share` and
+  times out when the T7 is unlocked; exclude `Cryptomator` and `Steam`.
+- **A class the plan missed: presets that record the capturing host.** `wslayout` writes
+  `"host": "<uname -n>"` into every saved preset and prints a "captured on nixos, not
+  nixos-scepter" note on apply. Warn-only. The repo's `presets/demo-layout.json` is updated;
+  presets in `~/.local/state/wslayout` re-record on their next save.
+- **MagicDNS names in prose and one Mac-side script.** `nixos.tail-example.ts.net` sat in the
+  tailnet record's table, the client-microphone record, and `2026-08-25_mac-mic-send.sh`'s
+  `MIC_HOST` default: the last one is executed on the Mac and would have pointed at a name
+  that no longer resolves. All moved, history noted in place.
+- **The sweep landed at 73 substitutions plus hand edits**, not 81: the difference is this
+  file, whose "old, new" rows keep the old names by design. The only literals left are
+  inside `subsystems/security/outputs/`, raw audit captures that record what ran on a date.
+- **Drives, though not part of the rename:** both `nixos-files/nixos` checkouts were behind
+  and behind *each other* (HDD 15, T7 16 commits); fast-forwarded with rotate-keys' own
+  fetch + `--ff-only` method. The 2026-09-15 root LUKS header that the secure-boot record
+  listed as "stale on the T7" was copied across while the drive was up.

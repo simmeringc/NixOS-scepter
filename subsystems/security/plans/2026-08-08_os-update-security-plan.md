@@ -275,7 +275,7 @@ Independent of Part 1's phases; U0 can start immediately, and U0 alone is a larg
 fraction of the value.
 
 The phases are now the Airlock build plan. **Status 2026-08-09: U1-U4 LANDED in one
-pass** (`modules/features/security/airlock/`, wired in `modules/hosts/nixos.nix` as
+pass** (`modules/features/security/airlock/`, wired in `modules/hosts/nixos-scepter.nix` as
 `my.security.airlock.enable`), building green. Implementation notes where the build
 deviated from or sharpened the plan text, on the record:
 

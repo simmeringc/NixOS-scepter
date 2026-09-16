@@ -46,7 +46,7 @@ how to organize the files, and these five rules are this repo's answer.
 
 - **Features offer switches; hosts flip them.** A feature file holds the real work and
   exposes one switch. A machine's file only picks switches: one line,
-  `my.gaming.steam.enable = true;` in `modules/hosts/nixos.nix`, is the whole of
+  `my.gaming.steam.enable = true;` in `modules/hosts/nixos-scepter.nix`, is the whole of
   installing Steam here, and it is the same line again on the next machine.
   *In Nix terms:* features declare `options.my.*`; hosts are thin files that *flip
   options*. Reuse means "import the module, set the option," never copy-paste between hosts.
@@ -451,12 +451,12 @@ its concern *and* exposes a knob in that namespace:
 ```
 
 ```nix
-# modules/hosts/nixos.nix  (thin: pick a profile, point at hardware, flip host facts)
+# modules/hosts/nixos-scepter.nix  (thin: pick a profile, point at hardware, flip host facts)
 { config, ... }:
 {
-  flake.nixosConfigurations.nixos = config.flake.lib.mkHost {
-    hostname = "nixos";
-    hardware = ../../hardware/nixos.nix;
+  flake.nixosConfigurations.nixos-scepter = config.flake.lib.mkHost {
+    hostname = "nixos-scepter";
+    hardware = ../../hardware/nixos-scepter.nix;
     modules = [
       {
         my.profiles.workstation.enable = true;  # desktop + GUI apps + full dev
@@ -604,7 +604,7 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
 - **Keep the entry point (`flake.nix`) thin.** No business logic; it only hands
   `modules/` to import-tree.
 - **The staged boot layers have landed; do not switch one off or add one speculatively.**
-  disko, LUKS with TPM2 unlock and lanzaboote are on in `modules/hosts/nixos.nix`, landed
+  disko, LUKS with TPM2 unlock and lanzaboote are on in `modules/hosts/nixos-scepter.nix`, landed
   one at a time with boot verified between each; impermanence was declined
   (`backlog/2026-09-04_impermanence.md`). The order and its reasoning are in
   `backlog/2026-08-19_staged-rollout.md`.
@@ -960,7 +960,7 @@ import wiring; per-host config duplication.
 
 | Fact | Value |
 |---|---|
-| Hostname | `nixos` |
+| Hostname | `nixos-scepter` |
 | Primary user | `simmeringc` (Conner Simmering) |
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
 | Desktop | niri + Noctalia shell (`my.desktop.environment = "niri"`); `headless` is the only other value |
@@ -968,10 +968,10 @@ import wiring; per-host config duplication.
 | `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
 | Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
 
-**What is enabled is deliberately not listed here.** `modules/hosts/nixos.nix` is that
+**What is enabled is deliberately not listed here.** `modules/hosts/nixos-scepter.nix` is that
 list, it is the one that actually builds, and unlike a table it cannot go stale. Read it
 before changing a feature (rule 1 of the agent checklist); the hardware it points at is
-`hardware/nixos.nix`, whose scan half is generated and whose disko half is authored.
+`hardware/nixos-scepter.nix`, whose scan half is generated and whose disko half is authored.
 
 ---
 
@@ -983,7 +983,7 @@ beside it, never here.
 
 ```bash
 # Rebuild this machine (passwordless for simmeringc):
-sudo nixos-rebuild switch --flake ~/nixos#nixos
+sudo nixos-rebuild switch --flake ~/nixos#nixos-scepter
 
 # Bootstrap / re-bootstrap (regenerates hardware/<hostname>.nix if missing):
 bash ~/nixos/nix-init.sh
@@ -996,7 +996,7 @@ home-manager switch --flake ~/nixos#simmeringc
 nix fmt && statix check ~/nixos && deadnix --exclude ~/nixos/hardware ~/nixos && nix flake check ~/nixos
 
 # Inspect what a rebuild would change (nvd is on the system PATH, base/nh.nix):
-nixos-rebuild build --flake ~/nixos#nixos
+nixos-rebuild build --flake ~/nixos#nixos-scepter
 nix store diff-closures /run/current-system ./result   # always available
 nvd diff /run/current-system ./result                  # prettier
 
@@ -1017,7 +1017,7 @@ security-manager report    # read the committed candidate review
 security-manager apply     # merge gate: fresh rescan, merge, switch (the only accept)
 
 # Update inputs, raw. BYPASSES the Security Manager quarantine and review; emergencies only:
-nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos
+nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos-scepter
 
 # Scan data before importing it (Security Manager ingest). Stage batches under
 # /var/lib/security-manager/ingest, never in $HOME:
@@ -1066,7 +1066,7 @@ mouse-dpi-tool /dev/input/event12            # one mouse's absolute DPI (eDPI ma
 Every rule below is stated in full in the section named beside it. This is the order to
 apply them in, not a second copy of them.
 
-1. **Read this file**, then read the host file (`modules/hosts/nixos.nix`) to see what is
+1. **Read this file**, then read the host file (`modules/hosts/nixos-scepter.nix`) to see what is
    enabled before changing a feature.
 2. To add capability, **write or extend a feature module under `flake.modules.nixos.<name>`
    (or `homeManager`) that declares a `my.*` option**, then enable that option in the host.

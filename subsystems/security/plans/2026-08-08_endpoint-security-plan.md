@@ -147,7 +147,7 @@ keys (backup plan Phase 0) do not exist yet:
   tier. When Phase 3 (disko reinstall) arrives, choosing btrfs would add free
   read-only snapshots as a same-second rollback convenience. Decide then; the B2
   copy is the safety either way. _Amended 2026-09-04: decided at the reinstall: btrfs,
-  subvolumes `@`, `@nix`, `@home` (`hardware/nixos.nix`)._
+  subvolumes `@`, `@nix`, `@home` (`hardware/nixos-scepter.nix`)._
 
 ## Layer 2: free kernel and host hardening
 
@@ -480,7 +480,7 @@ Each phase is one commit-and-rebuild, verified before the next. Feature modules 
 under `modules/features/security/` with `my.security.*` options, per the paradigm.
 
 **Status 2026-08-08: Phases 1-5 IMPLEMENTED and building green (all wired in
-`modules/hosts/nixos.nix`), landed in SAFE starting states, including LAUREL (via a
+`modules/hosts/nixos-scepter.nix`), landed in SAFE starting states, including LAUREL (via a
 build-fix overlay) and the OverSight privacy dot (a Noctalia plugin). Not yet activated
 (`nixos-rebuild switch`), because activation changes the live dev environment
 (ptrace/perf need sudo after this) and the plan's verification is human-in-the-loop.

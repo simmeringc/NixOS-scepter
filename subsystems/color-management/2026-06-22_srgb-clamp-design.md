@@ -254,7 +254,7 @@ Apply the matrix in linear light by adding the surrounding 1-D LUTs (pipeline is
 - **Config:** set the `color-transform` field on the `DP-3` output in
   `modules/features/desktop/niri/config.kdl` to the §8 matrix.
 - **Repo shape:** a new `my.desktop.niri.srgbClamp` option (gated, host-flipped in
-  `modules/hosts/nixos.nix`) following the existing niri-module pattern; keep the patch file
+  `modules/hosts/nixos-scepter.nix`) following the existing niri-module pattern; keep the patch file
   under `modules/features/desktop/niri/`.
 - **Rollback:** drop the overlay line → next rebuild restores stock niri. Keep the Ghostty bake
   until the global clamp is confirmed, then revert it (the global clamp would otherwise

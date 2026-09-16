@@ -272,7 +272,7 @@
         # repo". A scrub that finds nothing is the report.
         #
         # Scoped rather than left to the default of "every btrfs filesystem", because the
-        # root disk is btrfs from the 2026-09-03 reinstall (hardware/nixos.nix), and an
+        # root disk is btrfs from the 2026-09-03 reinstall (hardware/nixos-scepter.nix), and an
         # unscoped default would silently start scrubbing it on this schedule too.
         services.btrfs.autoScrub = {
           enable = true;

@@ -304,7 +304,7 @@ with lanzaboote, entries are signed and an unsigned generation is not bootable, 
 makes this subsystem's readability question a security question too.
 
 _Amended 2026-09-04: landed 2026-09-03. Root is LUKS2+btrfs (`cryptroot` on nvme0n1p2,
-`hardware/nixos.nix`), `my.boot.tpm2Unlock.enable` and `my.boot.secureBoot.enable` are true
+`hardware/nixos-scepter.nix`), `my.boot.tpm2Unlock.enable` and `my.boot.secureBoot.enable` are true
 in the host, and the chain is recorded in
 `subsystems/security/boot/2026-09-04_secure-boot-chain.md`. The age-key hole above closed
 with it._

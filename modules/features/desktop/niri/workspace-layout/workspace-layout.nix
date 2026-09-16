@@ -71,7 +71,7 @@
 # use an `or` default for the standalone Home Manager path.
 {
   # Declared in the NixOS class and set by the host, the same shape srgbClamp uses, so the
-  # off state is one readable line in modules/hosts/nixos.nix rather than a deletion nobody
+  # off state is one readable line in modules/hosts/nixos-scepter.nix rather than a deletion nobody
   # can find later. Home Manager reads it through osConfig below.
   flake.modules.nixos.desktop =
     { lib, ... }:

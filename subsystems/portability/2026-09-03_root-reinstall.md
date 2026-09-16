@@ -20,7 +20,7 @@ Part 6 hands that to the TPM.
 
 | before (2026-08-05 install) | after |
 |---|---|
-| plain, unencrypted root filesystem | LUKS2 container, btrfs inside, three subvolumes (`@` `/`, `@nix`, `@home`), declared in `hardware/nixos.nix` |
+| plain, unencrypted root filesystem | LUKS2 container, btrfs inside, three subvolumes (`@` `/`, `@nix`, `@home`), declared in `hardware/nixos-scepter.nix` |
 | root readable by anyone with the disk | passphrase at boot from this part; TPM2 unlock and Secure Boot landed the same night, Parts 6 and 7 |
 | home full of app state, the age key, a signed-in shell | home empty; the age key comes back from Bitwarden by hand |
 | swapfile with a random key per boot | same, on btrfs (nixpkgs creates it with nocow) |
@@ -222,7 +222,7 @@ again. Stopping `udisks2` prevents new auto-mounts but does not undo existing on
 ```sh
 export NIX_CONFIG="experimental-features = nix-command flakes"
 nix run github:nix-community/disko/ff8702b4de27f72b4c78573dfb89ec74e36abdf1 -- \
-  --mode destroy,format,mount --flake /root/nixos#nixos
+  --mode destroy,format,mount --flake /root/nixos#nixos-scepter
 ```
 
 Quiet for a few minutes first (fetching the tool, reading the repo). Then it prints the
@@ -331,7 +331,7 @@ worked.
    sudo cryptsetup open /dev/disk/by-label/hdd-1-luks hdd1 && sudo mkdir -p /mnt/hdd-1 && sudo mount /dev/mapper/hdd1 /mnt/hdd-1
    cp -r /mnt/hdd-1/nixos-files/nixos ~/nixos
 
-   nohup setsid sudo nixos-rebuild switch --flake ~/nixos#nixos > ~/rebuild.log 2>&1 &
+   nohup setsid sudo nixos-rebuild switch --flake ~/nixos#nixos-scepter > ~/rebuild.log 2>&1 &
    tail -f ~/rebuild.log
    ```
 
@@ -354,7 +354,7 @@ worked.
    mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops/age
    nano ~/.config/sops/age/keys.txt
    chmod 600 ~/.config/sops/age/keys.txt
-   sudo nixos-rebuild switch --flake ~/nixos#nixos    # re-run, now with secrets
+   sudo nixos-rebuild switch --flake ~/nixos#nixos-scepter    # re-run, now with secrets
    ```
 
    The public-key line must read
@@ -738,7 +738,7 @@ paths the cache lacks are written, so it takes seconds after a small change.
 C=/mnt/hdd-1/nixos-files/nixos-install-cache
 nix copy --to "file://$C?compression=zstd" /run/current-system
 readlink -f /run/current-system > "$C/SYSTEM"
-F=$(nix build --no-link --print-out-paths ~/nixos#nixosConfigurations.nixos.config.system.build.destroyFormatMount)
+F=$(nix build --no-link --print-out-paths ~/nixos#nixosConfigurations.nixos-scepter.config.system.build.destroyFormatMount)
 nix copy --to "file://$C?compression=zstd" "$F"
 echo "$F/bin/disko-destroy-format-mount" > "$C/FORMAT"
 nix path-info --store "file://$C" -r "$(cat "$C/SYSTEM")" | wc -l   # must equal the local closure count
@@ -761,7 +761,7 @@ the SSD, one derivation at a time.
 ```sh
 btrfs filesystem mkswapfile --size 16g /mnt/.install-swap && swapon /mnt/.install-swap
 mkdir -p /mnt/.install-tmp
-TMPDIR=/mnt/.install-tmp nixos-install --flake /root/nixos#nixos --root /mnt \
+TMPDIR=/mnt/.install-tmp nixos-install --flake /root/nixos#nixos-scepter --root /mnt \
   --no-root-password --no-channel-copy --max-jobs 1 --cores 8
 swapoff /mnt/.install-swap && rm /mnt/.install-swap && rm -rf /mnt/.install-tmp
 ```
@@ -777,7 +777,7 @@ as the reinstall: TPM2 unlock (Part 6, 22:46) and a boot chain signed with our o
 on 2026-09-04. The record of the chain as it now stands is
 `subsystems/security/boot/2026-09-04_secure-boot-chain.md`. Impermanence, the rollout's
 last item, was separated out and decided against (`backlog/2026-09-04_impermanence.md`).
-`hardware/nixos.nix` is where the layout lives; the old by-uuid scan is gone with the disk
+`hardware/nixos-scepter.nix` is where the layout lives; the old by-uuid scan is gone with the disk
 it described.
 
 What follows the reinstall now is the list in the handoff notes ("What is left, in order"). Two

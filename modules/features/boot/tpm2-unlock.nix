@@ -40,7 +40,7 @@
         device = lib.mkOption {
           type = lib.types.str;
           default = "cryptroot";
-          description = "The boot.initrd.luks.devices entry to unlock through the TPM; hardware/nixos.nix names it.";
+          description = "The boot.initrd.luks.devices entry to unlock through the TPM; hardware/nixos-scepter.nix names it.";
         };
       };
 

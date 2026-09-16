@@ -2,7 +2,7 @@
 
 _Written 2026-09-04, the night after it landed. Status: **LIVE, verified on this machine
 on 2026-09-03 23:46.** Subject: the four things that now stand between power-on and the
-login screen: an encrypted root (`hardware/nixos.nix`), TPM2 unlock of it
+login screen: an encrypted root (`hardware/nixos-scepter.nix`), TPM2 unlock of it
 (`modules/features/boot/tpm2-unlock.nix`), a boot chain signed with this machine's own
 keys (`modules/features/boot/secure-boot.nix`, lanzaboote), and firmware that enforces
 those signatures. The procedure that built it is Parts 6 and 7 of
@@ -24,7 +24,7 @@ way in when the chip says no.
 
 | layer | what it stops | declared in | proven by |
 |---|---|---|---|
-| LUKS2 root, one passphrase slot | reading the disk anywhere else | `hardware/nixos.nix` (disko) | the reinstall, Part 4 |
+| LUKS2 root, one passphrase slot | reading the disk anywhere else | `hardware/nixos-scepter.nix` (disko) | the reinstall, Part 4 |
 | TPM2 keyslot bound to PCR 7 | typing the passphrase at every boot, without giving up the layer above | `boot/tpm2-unlock.nix`; the slot itself by hand, Part 6 | root open 3.5 s after the kernel, no prompt, 2026-09-03 23:46 |
 | lanzaboote: every generation a signed stub over hash-checked kernel and initrd | running a kernel or initrd this repo did not build | `boot/secure-boot.nix`, input `lanzaboote` v1.1.0 | `sbctl verify`, and the boot went through `lanzastub 1.1.0` |
 | Secure Boot on, our PK/KEK/db, Microsoft's kept, factory dbx | the firmware starting anything unsigned | firmware state, Part 7 steps 3 and 4 | the unsigned USB stick refused at F11; `Secure Boot: enabled (user)` |
@@ -105,7 +105,7 @@ and `drive-boot-keys/` sits inside it. 2026-09-05: the root container was labell
 `ssd-1-luks` and the filesystem inside it `ssd-1` (the vault's `hdd-1-luks` and `hdd-1`),
 so the file manager names them; labels live in the LUKS header, so both header backups
 were re-taken (`rotate-keys S6 S6`, 02:02) and the older copies shredded. A reinstall
-formats with the same labels (`hardware/nixos.nix`)._
+formats with the same labels (`hardware/nixos-scepter.nix`)._
 
 ## What was measured, against the 2026-08-30 plan
 

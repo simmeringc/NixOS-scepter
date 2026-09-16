@@ -165,7 +165,7 @@ away entirely and this subsystem becomes "declared layouts plus an undo key".
 
 ## What is off right now, and how to turn it back on
 
-`my.desktop.niri.sessionRecovery.enable = false` in `modules/hosts/nixos.nix`, which gates
+`my.desktop.niri.sessionRecovery.enable = false` in `modules/hosts/nixos-scepter.nix`, which gates
 all three user units (*since 2026-08-18 only the first two; the tracker moved to its own
 gate — see the amendment below*):
 

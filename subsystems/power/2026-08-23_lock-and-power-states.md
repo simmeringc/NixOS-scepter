@@ -7,7 +7,7 @@ impossible on this kernel and its button is gone rather than dead. What is unver
 undecided is listed under Open. Subject: `power/options.nix`, `power/idle.nix`,
 `power/devices.nix`, `power/performance.nix`, `desktop/niri/noctalia-idle.nix`,
 `desktop/niri/noctalia-lock-mute.nix`, `desktop/niri/noctalia-lock-clock/`,
-`desktop/niri/noctalia-session-menu/`, `desktop/niri/config.kdl`, `hosts/nixos.nix`._
+`desktop/niri/noctalia-session-menu/`, `desktop/niri/config.kdl`, `hosts/nixos-scepter.nix`._
 
 ## What this subsystem owns
 
@@ -38,7 +38,7 @@ subsystem is about leaving cleanly, that one is about arriving with your windows
 
 `my.power` is declared in one place (`power/options.nix`) and implemented per layer, so a
 host flips policy without knowing which desktop is running. This host sets all three
-(`hosts/nixos.nix`):
+(`hosts/nixos-scepter.nix`):
 
 - **`performance.enable = true`** — power-profiles-daemon forced to `performance` on every
   boot (`power/performance.nix`), plus the device-level savers turned off

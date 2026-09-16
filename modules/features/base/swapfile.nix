@@ -20,7 +20,7 @@
         priority = 1;
 
         # Added when root was plain ext4, so that no swapped-out page sat in cleartext on
-        # the disk. Root is LUKS from the 2026-09-03 reinstall (hardware/nixos.nix), which
+        # the disk. Root is LUKS from the 2026-09-03 reinstall (hardware/nixos-scepter.nix), which
         # makes this redundant rather than wrong; it stays because it costs nothing and
         # the swapfile then never depends on which disk layout it landed on. On btrfs
         # nixpkgs creates the file with nocow, which is what a swapfile there needs.

@@ -77,10 +77,12 @@
             (/mnt/hdd-1/nixos-files/nixos-logs) sat in the never-pruned hdd1 job and
             still holds the archives written before the move.
 
-            Named `nixos-logs` for the HOST, matching the `nixos-files/nixos-logs` folder
-            on the backup drives: a record of this machine itself, kept apart from any
-            other machine's. `nixos` is the hostname, lowercase per the repo's naming
-            rule, not the NixOS project.
+            Named `nixos-logs` for the DISTRIBUTION and the repo, matching the
+            `nixos-files/nixos-logs` folder on the backup drives: a NixOS system's
+            journals, beside the NixOS configuration that produced them. Not the
+            hostname - this comment said it was until 2026-09-16, when the host became
+            `nixos-scepter` and the directory deliberately did not follow
+            (subsystems/portability/2026-09-15_hostname-change.md, Part 4).
 
             `security-manager logs` carries the same default independently, in suite.sh.
             Change both together.

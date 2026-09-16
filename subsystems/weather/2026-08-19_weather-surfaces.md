@@ -7,7 +7,7 @@ host declares `my.desktop.location`). Subjects: `modules/features/desktop/locati
 `modules/features/desktop/niri/noctalia-location.nix`,
 `modules/features/weather/mousam.nix`, and the `noctalia-location-set` skill under
 `modules/features/ai/claude/skills/`. The coordinates themselves are host facts and live in
-`modules/hosts/nixos.nix`._
+`modules/hosts/nixos-scepter.nix`._
 
 ## What this subsystem owns
 
@@ -64,7 +64,7 @@ it does not go in.
 
 | Surface | Where it is configured | Declarative? |
 |---|---|---|
-| Noctalia bar / calendar weather card | `my.desktop.location` in `modules/hosts/nixos.nix` | yes |
+| Noctalia bar / calendar weather card | `my.desktop.location` in `modules/hosts/nixos-scepter.nix` | yes |
 | Mousam's city and unit system | the same option, applied as dconf settings | yes |
 | Temperature unit, both surfaces | `my.desktop.location.units` | yes |
 | 12/24h clock in Noctalia | Noctalia Settings > Region | no, not a location fact |
