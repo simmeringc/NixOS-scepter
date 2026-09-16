@@ -195,7 +195,7 @@ cp -r /vault/nixos-files/nixos /root/nixos
 ```
 
 With a network, the T7 works too: `nix shell nixpkgs#cryptomator-cli`, then
-`cryptomator-cli unlock --password:stdin --mounter=org.cryptomator.frontend.fuse.mount.LinuxFuseMountProvider --mountPoint=/t7 "/run/media/<user>/T7 Shield/encrypted"`
+`cryptomator-cli unlock --password:stdin --mounter=org.cryptomator.frontend.fuse.mount.LinuxFuseMountProvider --mountPoint=/t7 "/run/media/<user>/T7 Shield/t7-encrypted"`
 and the same paths under `/t7`.
 
 The `ls` should show `drive-boot-keys  nixos  nixos-claude  nixos-install-cache  nixos-logs`.
