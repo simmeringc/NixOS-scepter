@@ -75,7 +75,10 @@ boot state, because sealing to an unverified boot state seals to nothing.
   match current system state` from `systemd-cryptsetup`. Re-sealed the same day
   (`--wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7`, new slot 2), the header re-taken
   with `rotate-keys root S6` and the `drive-boot-keys/` copy on the vault replaced; the
-  T7 copy stays stale until that drive is next plugged in. Re-seal after any of them
+  T7 copy stayed stale until 2026-09-16, when the drive was plugged in and the 2026-09-15
+  header copied across (sha256 `8299b810…`, identical to the vault's). The superseded
+  2026-09-05 root header is still beside it on the T7 pending its shred, which S6 would
+  have done had the drive been present. Re-seal after any of them
   changes; the BIOS password, set 2026-09-04, does not touch PCR 7.
 
 ## What the reinstall runbook must now carry, and does
