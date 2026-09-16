@@ -1,15 +1,17 @@
-# Host: nixos (this machine). Thin composer built through flake.lib.mkHost: it declares
+# Host: nixos-scepter (this machine). Thin composer built through flake.lib.mkHost: it declares
 # the hardware scan, the profile, and which host-specific my.* options to flip. All the
 # cross-host wiring (Home Manager integration, importing the module tree) lives in
 # modules/hosts/mkHost.nix.
 #
-# Named `nixos.nix` (not default.nix): in the dendritic convention `default.nix` and
-# `flake.nix` are entry points and are not treated as modules. This file is a module.
+# Named `nixos-scepter.nix` (not default.nix): in the dendritic convention `default.nix` and
+# `flake.nix` are entry points and are not treated as modules. This file is a module. The
+# name is the hostname, because nix-init.sh looks up hardware/$(hostname).nix; renaming the
+# host without renaming both files makes it generate a fresh scan with no disko layout.
 { config, ... }:
 {
-  flake.nixosConfigurations.nixos = config.flake.lib.mkHost {
-    hostname = "nixos";
-    hardware = ../../hardware/nixos.nix;
+  flake.nixosConfigurations.nixos-scepter = config.flake.lib.mkHost {
+    hostname = "nixos-scepter";
+    hardware = ../../hardware/nixos-scepter.nix;
     modules = [
       {
         # Workstation profile: desktop + GUI apps + full dev toolchain. This is what turns

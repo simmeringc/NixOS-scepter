@@ -1,4 +1,4 @@
-# Hardware for host `nixos`: the machine-bound facts and the root disk's layout.
+# Hardware for host `nixos-scepter`: the machine-bound facts and the root disk's layout.
 #
 # The top half is what `nixos-generate-config --show-hardware-config` emits for this
 # board (MSI PRO B850-P WIFI, Ryzen, RTX 5080) and can be refreshed from that command.

@@ -107,7 +107,7 @@
             # Rebuild this machine, then restart the bar so the login oneshots re-run
             # against the new generation. && on purpose: a failed build must not
             # restart the shell into a half-deployed state.
-            nr = "sudo nixos-rebuild switch --flake ~/nixos#nixos && systemctl --user restart noctalia-shell";
+            nr = "sudo nixos-rebuild switch --flake ~/nixos#nixos-scepter && systemctl --user restart noctalia-shell";
             # Claude Code with no permission prompts. Removed in 80b67f8 on the theory that
             # auto mode covered it; it does not. Auto mode still gates the irreversible work
             # (history rewrites, nixos-rebuild switch), which is the work this alias exists

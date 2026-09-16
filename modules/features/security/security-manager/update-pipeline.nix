@@ -64,8 +64,16 @@
 
         flakeHost = lib.mkOption {
           type = lib.types.str;
-          default = "nixos";
-          description = "nixosConfigurations attribute the pipeline builds and applies.";
+          default = config.networking.hostName;
+          description = ''
+            nixosConfigurations attribute the pipeline builds and applies.
+
+            Follows the hostname rather than naming one host, because this defaulted to the
+            literal `nixos` until 2026-09-16 and the rename to `nixos-scepter` would have
+            pointed the weekly unattended `security-manager pull` at an attribute that had
+            stopped existing - a failure on a timer, not in front of anyone. Override it only
+            where the attribute name and the hostname genuinely differ.
+          '';
         };
 
         mainBranch = lib.mkOption {

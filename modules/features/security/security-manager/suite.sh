@@ -685,7 +685,7 @@ config_row() {
 
 # The host file the toggles live in, repo-relative (single-host repo today; becomes a
 # config key the day a second host exists).
-HOSTS_REL="modules/hosts/nixos.nix"
+HOSTS_REL="modules/hosts/nixos-scepter.nix"
 
 declared_value() {
   # declared_value <attr>: the value literal on the attr's line in the host file, or
