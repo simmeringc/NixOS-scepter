@@ -64,7 +64,7 @@ _security-manager_load_config() {
   IFS=$'\x1f' read -r REPO HOST MAIN REPORT_DIR AGENT_ENABLED FIRMWARE_ENABLED \
     UNKNOWN_DAYS WHITELIST_REL <<<"$line"
   : "${REPO:=$HOME/nixos}"
-  : "${HOST:=nixos}"
+  : "${HOST:=$(uname -n)}"
   : "${MAIN:=main}"
   : "${REPORT_DIR:=modules/features/security/security-manager/_outputs}"
   : "${AGENT_ENABLED:=true}"
