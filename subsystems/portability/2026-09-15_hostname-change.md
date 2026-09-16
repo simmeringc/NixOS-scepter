@@ -1,4 +1,4 @@
-# 2026-09-15_hostname-change.md: renaming this machine to `174-nixos-26`
+# 2026-09-15_hostname-change.md: renaming this machine to `178-nixos-26`
 
 _Written 2026-09-15. Status: **PLAN, not executed.** Nothing below has run; the machine is
 still `nixos`. Every count and file:line was read out of the repo and the live system on the
@@ -19,7 +19,13 @@ it, of which Syncthing's device name is the live case; the re-verify exclusions 
 without which the manifest diff reads as thousands of false differences; and an order for
 the rollback, which was reversible in both halves but only in one sequence. Corrected: the
 log-archive timer is a system unit and the plan gave a `--user` command, hedged. The name
-itself was separately challenged and upheld: see the Scope amendment._
+itself was separately challenged and upheld that day: see the Scope amendments._
+
+_**Amended 2026-09-16: the target name is `178-nixos-26`, not `174-nixos-26`.** Rewritten
+throughout, including Part 6's `sed` rules and the verification commands. Nothing else about
+the plan changes and it is still not executed: the two names are the same length and the same
+shape, and the legality checks below were re-run against the new one. What the number changing
+does to the naming scheme is in the Scope amendment._
 
 _Portability's other records replace the hardware under a fixed identity
 (`2026-08-19_machine-rebuild.md`) or the root disk under it
@@ -29,20 +35,28 @@ alone: the case `2026-08-19_machine-rebuild.md` set aside when it said to keep t
 
 ## Scope
 
-The machine is named `nixos`. It becomes `174-nixos-26`, matching the Mac's
-`174-macbook-26` on the tailnet under one scheme, `174-<machine>-<year>`. (This originally
-read `174-macbook-pro-2024`, the Mac's name when the plan was written; see the amendment
-below.)
+The machine is named `nixos`. It becomes `178-nixos-26`, under the scheme
+`<number>-<machine>-<year>` that also names the Mac `174-macbook-26`. **Read the three
+amendments below in order**: the name in this plan has moved twice and the number is the
+part that moved last.
 
-**Amended 2026-09-15, later the same day, twice: read the second half.** First: the Mac
-was reinstalled and its old node `174-macbook-pro-2024` deleted, so for a few hours the
-name this plan was matching did not exist and the rationale looked dead.
+**Amended 2026-09-15, later the same day, twice.** First: the Mac was reinstalled and its
+old node `174-macbook-pro-2024` deleted, so for a few hours the name this plan was matching
+did not exist and the rationale looked dead.
 
-**Then the Mac was renamed `174-macbook-26`, which makes the convention explicit rather
-than inherited.** It is no longer "match the Mac's existing name"; it is a scheme,
-`174-<machine>-<year>`, and both machines are named by it: `174-macbook-26` and
-`174-nixos-26`. The plan below stands as written and its name is the right one. The rename
-of this box has still not been carried out: only the Mac has moved.
+**Then the Mac was renamed `174-macbook-26`, which made the convention explicit rather than
+inherited.** It stopped being "match the Mac's existing name" and became a scheme. At that
+point the plan named this box `174-nixos-26`, sharing the Mac's number.
+
+**Amended 2026-09-16: the number is now `178`, so this box is `178-nixos-26`.** The scheme
+survives the change and is what the first paragraph now states
+(`<number>-<machine>-<year>`) but `<number>` is per-machine rather than shared: the Mac
+stays `174-macbook-26` and only this box moves to `178`. **Why the two numbers differ is
+not recorded here**, and it is the one thing a later reader will want. If the Mac is meant
+to follow to `178`, this is the amendment to correct, and the Mac's side of the tailnet
+lives in `../network/2026-09-03_tailnet-and-tailcat.md`. Nothing downstream in this plan
+depends on the number: `174-nixos-26` and `178-nixos-26` are the same length, sort the same
+way, and are legal on identical terms.
 
 Not covered: the git repository (`simmeringc/NixOS-scepter` on GitHub) and the local checkout
 (`~/nixos`), which are named for the operating system and the repo, not for this machine.
@@ -57,24 +71,24 @@ Yes, on both sides, and the second one is not obvious.
 **As a hostname.** NixOS types `networking.hostName` as
 `strMatching "^$|^[[:alnum:]]([[:alnum:]_-]{0,61}[[:alnum:]])?$"`, which allows a leading
 digit. RFC 1123 section 2.1 relaxed RFC 1035's letter-first rule precisely to permit names
-like this one. 13 characters, well inside the 63-character limit.
+like this one. 12 characters, well inside the 63-character limit.
 
 **As a Nix attribute, only if quoted.** A Nix attribute-path segment is an identifier, and an
 identifier cannot start with a digit:
 
 ```
-$ nix eval --impure --expr '{ a.174-nixos-26 = 1; }'
+$ nix eval --impure --expr '{ a.178-nixos-26 = 1; }'
 error: syntax error, unexpected floating-point literal, expecting '.' or '='
        at «string»:1:4:
-            1| { a.174-nixos-26 = 1; }
+            1| { a.178-nixos-26 = 1; }
              |    ^
 
-$ nix eval --impure --expr '({ a."174-nixos-26" = 1; }).a."174-nixos-26"'
+$ nix eval --impure --expr '({ a."178-nixos-26" = 1; }).a."178-nixos-26"'
 1
 ```
 
-So the host file declares `flake.nixosConfigurations."174-nixos-26"`, with quotes. The flake
-reference on the command line needs none: `~/nixos#174-nixos-26` is fine, because the
+So the host file declares `flake.nixosConfigurations."178-nixos-26"`, with quotes. The flake
+reference on the command line needs none: `~/nixos#178-nixos-26` is fine, because the
 fragment after `#` is already a string.
 
 ## Part 1: the host declaration
@@ -84,13 +98,13 @@ explicit arguments, so nothing else under `modules/` has to know.
 
 | file | change |
 |---|---|
-| `modules/hosts/nixos.nix` to `modules/hosts/174-nixos-26.nix` | `flake.nixosConfigurations."174-nixos-26"`, `hostname = "174-nixos-26"`, `hardware = ../../hardware/174-nixos-26.nix` |
-| `hardware/nixos.nix` to `hardware/174-nixos-26.nix` | content unchanged; it is the disko layout plus the generated scan |
+| `modules/hosts/nixos.nix` to `modules/hosts/178-nixos-26.nix` | `flake.nixosConfigurations."178-nixos-26"`, `hostname = "178-nixos-26"`, `hardware = ../../hardware/178-nixos-26.nix` |
+| `hardware/nixos.nix` to `hardware/178-nixos-26.nix` | content unchanged; it is the disko layout plus the generated scan |
 
 ```nix
-  flake.nixosConfigurations."174-nixos-26" = config.flake.lib.mkHost {
-    hostname = "174-nixos-26";
-    hardware = ../../hardware/174-nixos-26.nix;
+  flake.nixosConfigurations."178-nixos-26" = config.flake.lib.mkHost {
+    hostname = "178-nixos-26";
+    hardware = ../../hardware/178-nixos-26.nix;
 ```
 
 **Both renames must be committed before the rebuild: staging is not enough.** The flake
@@ -101,7 +115,7 @@ working tree, and Nix would then see two deletions and no additions: the host di
 `nixosConfigurations` with nothing erroring. Commit immediately and confirm:
 
 ```sh
-git ls-files --error-unmatch modules/hosts/174-nixos-26.nix hardware/174-nixos-26.nix
+git ls-files --error-unmatch modules/hosts/178-nixos-26.nix hardware/178-nixos-26.nix
 ```
 
 The host file's header explains why it is named `nixos.nix` and not `default.nix` (dendritic
@@ -134,7 +148,7 @@ shape that recurs in this repo: no error, no effect.
 
 **H4 touches the recovery path.** `nix-init.sh` generates a hardware scan only when
 `hardware/$(hostname).nix` is absent. Change the hostname without renaming the hardware file
-and a bootstrap run finds no `hardware/174-nixos-26.nix`, runs
+and a bootstrap run finds no `hardware/178-nixos-26.nix`, runs
 `nixos-generate-config --show-hardware-config`, writes a fresh scan **with no disko layout in
 it**, git-adds it, and rebuilds. The root disk's LUKS2/btrfs declaration would be silently
 replaced by a generated by-uuid filesystem scan. Part 1's second rename is what prevents
@@ -172,8 +186,8 @@ search filtering on hostname splits at the rename date and needs both names.
 No repo edits here. This is what has moved by the time the rebuild finishes.
 
 **Tailscale.** The node reports `HostName: "nixos"` today, giving `nixos.tail-example.ts.net`.
-tailscaled reports the OS hostname at start, so the machine name follows to `174-nixos-26`
-and MagicDNS becomes `174-nixos-26.tail-example.ts.net`. The exception is a name pinned by hand
+tailscaled reports the OS hostname at start, so the machine name follows to `178-nixos-26`
+and MagicDNS becomes `178-nixos-26.tail-example.ts.net`. The exception is a name pinned by hand
 in the admin console, which then wins; it is not pinned today, but verify with
 `tailscale status --json` rather than assuming.
 
@@ -213,7 +227,7 @@ every week of logs makes it larger.
 | `/var/lib/nixos-manager` | the **app** `nixos-manager` | **no** |
 | B2 buckets `simmeringc-ssd1` / `simmeringc-hdd1` | the user and the **disk** | no (and both are deleted) |
 
-The last four are the trap. A blanket `nixos` to `174-nixos-26` sweep over the filesystem
+The last four are the trap. A blanket `nixos` to `178-nixos-26` sweep over the filesystem
 breaks stock NixOS state and an app's state directory. Rename by the list, never by pattern.
 
 ### The target layout
@@ -221,7 +235,7 @@ breaks stock NixOS state and an app's state directory. Rename by the list, never
 Recommended, **D1**: one host-named level, plain names beneath it.
 
 ```
-/mnt/hdd-1/174-nixos-26/
+/mnt/hdd-1/178-nixos-26/
 ├── drive-boot-keys/     (unchanged name)
 ├── nixos/               (unchanged: the repo checkout)
 ├── claude/              ← was nixos-claude
@@ -229,15 +243,15 @@ Recommended, **D1**: one host-named level, plain names beneath it.
 └── logs/                ← was nixos-logs
 ```
 
-and `~/nixos-logs` to `~/174-nixos-26-logs` on the SSD, which keeps the pairing that
+and `~/nixos-logs` to `~/178-nixos-26-logs` on the SSD, which keeps the pairing that
 `log-archive.nix:80` documents legible from either side.
 
 The alternative considered, **A1**: prefix every child instead
-(`174-nixos-26-files/174-nixos-26-logs/`). Rejected: it repeats the host name at a level
+(`178-nixos-26-files/178-nixos-26-logs/`). Rejected: it repeats the host name at a level
 where the parent has already said it, and the repo has made this call twice before on the
 same reasoning: a run directory is named by the date alone because the parent says what was
 run, and the T7's `unencrypted/` level was dropped at the lock for being a name the parent
-already implied. `174-nixos-26-files` is also 19 characters of prefix on every path in the
+already implied. `178-nixos-26-files` is also 19 characters of prefix on every path in the
 manifest.
 
 **Confirm D1 before executing Part 4.** It sets every path below and in the sweep, and
@@ -252,7 +266,7 @@ reversing it after the manifest is rewritten costs the whole part again.
 
    ```sh
    sudo systemctl stop log-archive.timer
-   mv ~/nixos-logs ~/174-nixos-26-logs
+   mv ~/nixos-logs ~/178-nixos-26-logs
    # …edit the two defaults, rebuild (execution order step 7)…
    sudo systemctl start log-archive.timer
    ```
@@ -270,15 +284,15 @@ reversing it after the manifest is rewritten costs the whole part again.
    space:
 
    ```sh
-   mv /mnt/hdd-1/nixos-files /mnt/hdd-1/174-nixos-26
-   cd /mnt/hdd-1/174-nixos-26
+   mv /mnt/hdd-1/nixos-files /mnt/hdd-1/178-nixos-26
+   cd /mnt/hdd-1/178-nixos-26
    mv nixos-claude claude
    mv nixos-install-cache install-cache
    mv nixos-logs logs
    ```
 
    Then `my.security.keyRotation.syncTargets` in the host file, whose first entry is
-   `/mnt/hdd-1/nixos-files/nixos` to `/mnt/hdd-1/174-nixos-26/nixos`. A missing sync target is
+   `/mnt/hdd-1/nixos-files/nixos` to `/mnt/hdd-1/178-nixos-26/nixos`. A missing sync target is
    **reported and skipped, not failed** (`key-rotation.nix`, the `syncTargets` description),
    so a stale path here means the next rotation leaves that drive holding a `secrets.yaml`
    only the retired age key can open: and says so in a line that is easy to read past. This
@@ -290,7 +304,7 @@ reversing it after the manifest is rewritten costs the whole part again.
    folder**, which means unlocking the vault, which happens on the Mac
    (`../storage/2026-09-04_t7-lock.md`). Same three `mv`s as the vault, plus the second
    `syncTargets` entry:
-   `…/Cryptomator/mnt/encrypted/nixos-files/nixos` to `…/encrypted/174-nixos-26/nixos`.
+   `…/Cryptomator/mnt/encrypted/nixos-files/nixos` to `…/encrypted/178-nixos-26/nixos`.
 
    Until this runs, the two drives disagree about their layout and the rotation's T7 target
    is a path that does not exist. Carry it as an open item in the handoff notes, which already
@@ -333,7 +347,7 @@ client certificate, so it survives. Both verified 2026-09-15.
 
 **Correcting an estimate made earlier in this plan's drafting:** the manifest does not need
 regenerating, and the "1.58 TB re-hash" figure that argued against the whole rename was
-wrong. `/mnt/hdd-1/174-nixos-26/2026-09-04_vault-manifest.sha256` is 316,295 lines of
+wrong. `/mnt/hdd-1/178-nixos-26/2026-09-04_vault-manifest.sha256` is 316,295 lines of
 
 ```
 9e44af8291541e6a545472cbc356e64274258cef563928aeb50a5e04dcfde2ae  ./nixos-files/drive-boot-keys/luks-header-hdd-1_2026-09-03_141806.img
@@ -348,13 +362,19 @@ on that day, at the paths it held them at; editing those paths would make it ass
 that did not exist on its own date. Write a new one beside it and leave the original:
 
 ```sh
-cd /mnt/hdd-1/174-nixos-26
-sed -e 's|  \./nixos-files/nixos-logs/|  ./174-nixos-26/logs/|' \
-    -e 's|  \./nixos-files/nixos-claude/|  ./174-nixos-26/claude/|' \
-    -e 's|  \./nixos-files/nixos-install-cache/|  ./174-nixos-26/install-cache/|' \
-    -e 's|  \./nixos-files/|  ./174-nixos-26/|' \
-    2026-09-04_vault-manifest.sha256 > 2026-09-15_vault-manifest.sha256
+cd /mnt/hdd-1/178-nixos-26
+TODAY=$(date +%F)                    # the new manifest is dated the day the rename runs
+sed -e 's|  \./nixos-files/nixos-logs/|  ./178-nixos-26/logs/|' \
+    -e 's|  \./nixos-files/nixos-claude/|  ./178-nixos-26/claude/|' \
+    -e 's|  \./nixos-files/nixos-install-cache/|  ./178-nixos-26/install-cache/|' \
+    -e 's|  \./nixos-files/|  ./178-nixos-26/|' \
+    2026-09-04_vault-manifest.sha256 > "${TODAY}_vault-manifest.sha256"
 ```
+
+The new file takes **the date it is written**, not this plan's date: it is a dated record of
+what the drive held at the paths it holds them at, and this plan is executed some time after
+2026-09-15. `$TODAY` carries that date through the verification below; set it by hand if you
+come back to verify in a later shell.
 
 Order matters: the three specific prefixes must run before the general `nixos-files/` one, or
 the general rule consumes them and `nixos-logs` survives one level down. The two leading
@@ -364,19 +384,19 @@ that happens to contain the string cannot be hit.
 Verify the rewrite before trusting it: the counts must match and no old path may survive:
 
 ```sh
-wc -l 2026-09-04_vault-manifest.sha256 2026-09-15_vault-manifest.sha256   # equal, 316295
-command grep -c 'nixos-files' 2026-09-15_vault-manifest.sha256            # 0
+wc -l 2026-09-04_vault-manifest.sha256 "${TODAY}_vault-manifest.sha256"   # equal, 316295
+command grep -c 'nixos-files' "${TODAY}_vault-manifest.sha256"            # 0
 cut -c1-64 2026-09-04_vault-manifest.sha256 | sort | sha256sum            # must equal…
-cut -c1-64 2026-09-15_vault-manifest.sha256 | sort | sha256sum            # …this
+cut -c1-64 "${TODAY}_vault-manifest.sha256" | sort | sha256sum            # …this
 ```
 
 The last pair proves the hash column is untouched, which is the whole claim being made.
 
 _Both the rewrite and the ordering warning were tested on 2026-09-15 against 2,000 real
 manifest lines plus a hand-built edge case: correct order rewrote all five child paths and
-left `nixos-files/nixos/` as `174-nixos-26/nixos/` (the repo checkout, keeping its name),
+left `nixos-files/nixos/` as `178-nixos-26/nixos/` (the repo checkout, keeping its name),
 with zero residual `nixos-files`, equal line counts and an identical hash column. Running the
-general rule first left `174-nixos-26/nixos-logs/`, which is the failure it warns about._
+general rule first left `178-nixos-26/nixos-logs/`, which is the failure it warns about._
 
 **Then re-verify for real, once.** A carried-forward manifest asserts the paths are right and
 inherits the 2026-09-04 evidence for the contents; it is not itself proof the drive still
@@ -391,7 +411,7 @@ covers exactly four children of `nixos-files/` (`drive-boot-keys`, `nixos-claude
 lines (the repo checkout, excluded by `../storage/2026-09-04_t7-lock.md` step 1, which
 compares it by git instead) and **no** line for the manifest itself. A naive re-run walks
 both of those back in and reports thousands of additions that are not drift. Exclude
-`174-nixos-26/nixos/` and both `*_vault-manifest.sha256` files, exactly as step 1 did.
+`178-nixos-26/nixos/` and both `*_vault-manifest.sha256` files, exactly as step 1 did.
 
 _Caveat on the test above: the `nixos-files/nixos/` case was exercised against a synthetic
 row, because the real manifest has none. The rule is correct and costs nothing to keep (it
@@ -469,9 +489,9 @@ and `flakeHost` has not.
 1. Confirm **D1** (the directory scheme). Everything downstream is shaped by it.
 2. `git mv` both host files; edit the three lines (Part 1).
 3. Fix H1–H3 (Part 2). H4 needs no edit, only Part 1's rename.
-4. `nixos-rebuild build --flake ~/nixos#174-nixos-26`: build before switching, so a missed
+4. `nixos-rebuild build --flake ~/nixos#178-nixos-26`: build before switching, so a missed
    attribute is caught without touching the running system.
-5. `sudo nixos-rebuild switch --flake ~/nixos#174-nixos-26`. Use the full command; the `nr`
+5. `sudo nixos-rebuild switch --flake ~/nixos#178-nixos-26`. Use the full command; the `nr`
    alias is one of the things being fixed.
 6. Verify (below). Commit Parts 1–2.
 7. Part 4 steps 1–2 (SSD, vault) with the option defaults and `syncTargets` in the same
@@ -486,13 +506,13 @@ and `flakeHost` has not.
 ## Verification
 
 ```sh
-hostnamectl | grep 'Static hostname'          # 174-nixos-26
-cat /etc/hosts                                # 127.0.0.2 174-nixos-26, regenerated
+hostnamectl | grep 'Static hostname'          # 178-nixos-26
+cat /etc/hosts                                # 127.0.0.2 178-nixos-26, regenerated
 tailscale status --json | grep -E '"HostName"|"DNSName"' | head -2
-nixos-rebuild list-generations | head -2      # new label carries 174-nixos-26
+nixos-rebuild list-generations | head -2      # new label carries 178-nixos-26
 security-manager config get                   # H1: real host toggles, not module defaults
-security-manager logs --list                  # Part 4: resolves to ~/174-nixos-26-logs
-nix eval ~/nixos#nixosConfigurations.\"174-nixos-26\".config.networking.hostName
+security-manager logs --list                  # Part 4: resolves to ~/178-nixos-26-logs
+nix eval ~/nixos#nixosConfigurations.\"178-nixos-26\".config.networking.hostName
 command grep -o 'name="nixos"' ~/.local/state/syncthing/config.xml   # Part 5: must be empty
 ```
 
@@ -500,7 +520,7 @@ command grep -o 'name="nixos"' ~/.local/state/syncthing/config.xml   # Part 5: m
 success. Read its output against the toggles actually set in the host file; a column of
 module defaults means `HOSTS_REL` was missed.
 
-New generations label as `<stamp>_174-nixos-26-workstation-niri-26.11`
+New generations label as `<stamp>_178-nixos-26-workstation-niri-26.11`
 (`base/generations.nix:46`). That label is also the systemd-boot version field, which is what
 disambiguates the menu entries. Every one is titled `NixOS`
 (`../typography/2026-08-18_boot-menu-readability.md`), so the boot menu shows the new name
