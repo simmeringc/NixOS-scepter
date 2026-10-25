@@ -34,11 +34,11 @@
     let
       grok-build = pkgs.stdenv.mkDerivation (finalAttrs: {
         pname = "grok-build";
-        version = "1.0.0";
+        version = "1.0.70";
 
         src = pkgs.fetchurl {
           url = "https://registry.npmjs.org/@xai-official/grok-linux-x64/-/grok-linux-x64-${finalAttrs.version}.tgz";
-          hash = "sha256-gXlj51DRv8DCdZwW14wTOaEwZqB3S1M4Uves9XMMqeg=";
+          hash = "sha256-IZDqSingyTGzSj+PHipxy2zhE3GBeQ4bqVafLbzzAi8=";
         };
 
         sourceRoot = "package";
