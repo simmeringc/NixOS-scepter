@@ -24,16 +24,24 @@
         programs.claude-code = {
           enable = true;
 
-          # nixpkgs lags Claude Code releases by enough that the packaged version predates
-          # Fable 5.1 (added in 2.1.257), so the version is pulled forward through the
-          # package's own `manifest` argument rather than by pinning a second nixpkgs. The
-          # derivation reads only `version` and the checksum of the platform it is building,
-          # so the file beside this one carries linux-x64 alone; add a platform there before
-          # building this on another one.
+          # nixpkgs lags Claude Code releases by weeks, so the version is pulled forward
+          # through the package's own `manifest` argument rather than by pinning a second
+          # nixpkgs. The derivation reads only `version` and the checksum of the platform it
+          # is building, so the file beside this one carries linux-x64 alone; add a platform
+          # there before building this on another one.
           #
-          # DELETE the override and that file once nixpkgs ships >= 2.1.257. Upstream has
-          # since moved releases to zstd-compressed binaries at a different URL, and once
-          # nixpkgs follows, a local manifest naming the uncompressed one fails the build.
+          # Bumps are manual. Read the channel and copy the matching entry out of upstream's
+          # own manifest (`stable`, not `latest`, which is the unpromoted build):
+          #   curl -s https://registry.npmjs.org/@anthropic-ai/claude-code | jq -r '."dist-tags".stable'
+          #   curl -s https://downloads.claude.ai/claude-code-releases/<version>/manifest.json
+          # Keep `version` and the linux-x64 `checksum`/`size` in sync; the checksum is the
+          # sha256 of the uncompressed binary at
+          # <baseUrl>/<version>/linux-x64/claude, which is still what upstream serves.
+          #
+          # DELETE the override and that file once nixpkgs tracks releases closely enough
+          # that its own version is no older than the channel above. Upstream also publishes
+          # zstd-compressed binaries at a different URL; if nixpkgs switches to those, a
+          # local manifest naming the uncompressed one fails the build.
           package = pkgs.claude-code.override {
             manifest = lib.importJSON ./claude-code-manifest.json;
           };
