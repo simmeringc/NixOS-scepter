@@ -3,7 +3,8 @@
 _Written 2026-09-03, the day of the root reinstall, as the first record of the network
 subsystem. The code is `modules/features/network/`: `tailscale.nix` (the tailnet),
 `syncthing.nix` (which rides on it), `mosh.nix` (present, off by decision since 2026-09-04),
-and `sunshine.nix` (whose own record is `subsystems/remote-desktop/`). This file owns the tailnet itself: what is on it,
+`sunshine.nix` (whose own record is `subsystems/remote-desktop/`), and `mullvad.nix`
+(a second tunnel, owned by `subsystems/network/2026-10-25_mullvad.md`). This file owns the tailnet itself: what is on it,
 what reaches this machine through it, how the machine gets back on after a reinstall, and
 where tailcat, Tailscale's account-free sibling, does and does not fit._
 
@@ -57,7 +58,10 @@ anything that persists (a script default, a client's saved host), because the ad
 changes with every reinstall and the name does not.
 
 **Routing.** Client only: `useRoutingFeatures = "client"`, no advertised routes, no exit
-node offered or used, no tags. This box is a leaf, not a router.
+node offered or used, no tags. This box is a leaf, not a router. Mullvad
+(`network/mullvad.nix`) is a second tunnel, not a tailnet exit node. Connecting it
+sends this host's traffic through Mullvad, tailscaled included, until that process
+is started under `mullvad-exclude`.
 
 **The firewall model, which is the whole access-control story.** `tailscale0` is in
 `networking.firewall.trustedInterfaces`, so the host firewall does not inspect tailnet
