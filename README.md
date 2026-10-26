@@ -170,7 +170,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── input/                # peripheral tuning: remaps, mouse DPI, vendor config pages
 │   │   ├── media/                # vlc, loupe, papers, calibre, yt-dlp
 │   │   ├── monitoring/           # btop, nvtop, lm-sensors, bandwhich, gdu, filelight, fastfetch, ram-alert
-│   │   ├── network/              # mullvad, tailscale, taildrop, mosh, syncthing, sunshine
+│   │   ├── network/              # mullvad, proton, tailscale, taildrop, mosh, syncthing, sunshine
 │   │   ├── notes/                # obsidian
 │   │   ├── office/               # libreoffice
 │   │   ├── passwords/            # bitwarden (current) + keepassxc (migration target)
@@ -204,7 +204,7 @@ consistently throughout this README and in the folder names:
 │   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
 │   ├── memory-management/        # what this box does when RAM runs out: the tiers, the tuning, the evidence
 │   ├── monitoring/               # the tools that say what this machine is doing, what they cost, what they miss
-│   ├── network/                  # tailnet plus Mullvad: exposure, rejoin, tailcat, sharing the host
+│   ├── network/                  # tailnet plus commercial VPNs: exposure, rejoin, tailcat, VPN rules
 │   ├── nixos-operations/         # how Nix works, what this system is made of, and the app that shows it
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
 │   ├── portability/              # rebuilding from bare metal, what leaving Nix would cost, macOS parity
@@ -1035,6 +1035,10 @@ systemctl --user status taildrop  # network/taildrop.nix: received files land in
 mullvad account login
 mullvad connect
 mullvad status
+
+# Proton VPN (network/proton.nix; subsystems/network/2026-10-25_proton.md).
+# Free and paid are the same app; the account picks the servers. Log in in the window:
+protonvpn-app
 
 # Remote desktop (network/sunshine.nix; subsystems/remote-desktop/2026-08-17_pairing-runbook.md for
 # first-run pairing, which has a mislabelled field):
