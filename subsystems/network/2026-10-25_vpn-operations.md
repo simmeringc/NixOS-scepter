@@ -7,9 +7,8 @@ Mullvad is `subsystems/network/2026-10-25_mullvad.md`. The tailnet itself is
 
 _**Status 2026-10-25.** Mullvad is live: `modules/features/network/mullvad.nix`, daemon
 running and disconnected until `mullvad account login`. Proton VPN (free tier) is being
-added by another session. When this was written it had no module in the repo. Its
-section below records the constraints it has to meet, not a finished build. Amend this
-block when it lands._
+added by another session. Its module will be `modules/features/network/proton.nix` and its
+record `subsystems/network/2026-10-25_proton.md`. Amend this block when they land._
 
 ## The rules
 
@@ -53,15 +52,13 @@ own record.
 
 ## Proton VPN
 
-The nixpkgs package is `proton-vpn`, the official client (`protonvpn-gui` is an alias).
-The Linux client drives NetworkManager instead of running its own daemon, so under rule 4
-it is a Home Manager package with no NixOS service. Verify when the module lands:
+The app is the Home Manager half and builds its tunnels as NetworkManager connections.
+The NixOS half is only the OpenVPN plugin it needs. How it meets the rules:
 
-- systemd-resolved is still inactive and `/etc/resolv.conf` still holds tailscaled's stub
-  (rule 2).
-- Where Proton's DNS goes. NetworkManager hands the VPN connection's servers to
-  resolvconf, but tailscaled is its exclusive owner, so queries may go to tailscaled's
-  forwarder instead of Proton's resolver. They still leave through the tunnel. Record
-  what the check shows here.
-- The kill switch is off by default (rule 1).
-- The free tier allows one device and picks the server itself.
+- Rule 1: the kill switch stays off. It is a NetworkManager connection named
+  `pvpn-killswitch`, and a failed handshake can leave it as the default route.
+  Deactivate it to get the normal route back.
+- Rule 2: Proton publishes DNS through NetworkManager. The republish before tailscaled
+  starts does not cover a Proton connect. If public DNS fails after a Proton session,
+  disconnect Proton before touching `/etc/resolv.conf`.
+- Rule 3: `proton-vpn-daemon`, the privileged eBPF split-tunnel helper, is not installed.

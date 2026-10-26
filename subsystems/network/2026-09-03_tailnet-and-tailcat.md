@@ -60,9 +60,9 @@ changes with every reinstall and the name does not.
 
 **Routing.** Client only: `useRoutingFeatures = "client"`, no advertised routes, no exit
 node offered or used, no tags. This box is a leaf, not a router. Mullvad
-(`network/mullvad.nix`) and Proton (`network/proton.nix`) are other tunnels, not
-tailnet exit nodes. Connecting either one sends this host's traffic through that
-tunnel, tailscaled included. This host ships no `mullvad-exclude` wrapper.
+(`network/mullvad.nix`) is a second tunnel, not a tailnet exit node. Connecting it
+sends this host's traffic through Mullvad, tailscaled included. This host ships no
+`mullvad-exclude` wrapper.
 
 **The firewall model, which is the whole access-control story.** `tailscale0` is in
 `networking.firewall.trustedInterfaces`, so the host firewall does not inspect tailnet
