@@ -28,6 +28,7 @@
         my.hardware.ddcutil.enable = true; # scriptable monitor OSD: LG brightness + RGB gains over DDC/CI
         my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
         my.network.mullvad.enable = true; # official app; `mullvad account login` once, then connect
+        my.network.proton.enable = true; # official app; log in inside protonvpn-app
         # mosh bootstraps over SSH and no sshd runs here (Tailscale SSH is the only remote
         # shell, and it is not the OpenSSH mosh needs), so this was dead weight. Off since
         # 2026-09-04; flip it with sshd if a roaming shell is ever wanted.

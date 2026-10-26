@@ -2,13 +2,13 @@
 
 _Written 2026-10-25. This file owns the rules every commercial VPN on this host follows
 and how two of them share it. Each provider keeps its own record for its specifics:
-Mullvad is `subsystems/network/2026-10-25_mullvad.md`. The tailnet itself is
+Mullvad is `subsystems/network/2026-10-25_mullvad.md`, Proton is
+`subsystems/network/2026-10-25_proton.md`. The tailnet itself is
 `subsystems/network/2026-09-03_tailnet-and-tailcat.md`._
 
-_**Status 2026-10-25.** Mullvad is live: `modules/features/network/mullvad.nix`, daemon
-running and disconnected until `mullvad account login`. Proton VPN (free tier) is being
-added by another session. Its module will be `modules/features/network/proton.nix` and its
-record `subsystems/network/2026-10-25_proton.md`. Amend this block when they land._
+_**Status 2026-10-25.** Both are installed and disconnected. Mullvad's daemon is
+running until `mullvad account login`. Proton's app is `protonvpn-app`. Free and
+paid are the same package, and the account picks the servers._
 
 ## The rules
 
