@@ -334,4 +334,8 @@ _Amended 2026-10-25: `DownloadDirectory` moved from `~/inbox` to
 `/var/lib/security-manager/ingest/downloads`, the ingest staging tree outside `$HOME`, so
 a download is scanned in the ingest sandbox before it is copied anywhere it gets indexed or
 synced. The profile holds no download directory, so the change takes effect without a click.
-`~/inbox` is the fallback when the ingest toolchain is off._
+`~/inbox` is the fallback when the ingest toolchain is off. Two
+things the policy does not cover. Right-click "Save image as" always opens a dialog, and
+that dialog starts in `savefile.default_directory`, a separate profile pref that still held
+`~/inbox`; pick the staging folder in it once and Brave remembers it. "Ask where to save each
+file" was on in this fresh profile and was switched off by hand the same day._
