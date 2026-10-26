@@ -43,12 +43,21 @@
           # auth-key autoconnect, which is not used here.
           # --operator lets the desktop user drive tailscaled (Taildrop receive, status)
           # without sudo. Set at every daemon start like --ssh, so it survives a reinstall.
-          extraSetFlags = [ "--ssh" "--operator=simmeringc" ];
+          extraSetFlags = [
+            "--ssh"
+            "--operator=simmeringc"
+          ];
         };
 
         # Trust the tailscale interface so tailnet peers are not blocked by the host
         # firewall, while the rest of the firewall stays strict.
         networking.firewall.trustedInterfaces = [ "tailscale0" ];
+
+        # tailscaled is the exclusive resolvconf owner. A restart while
+        # /etc/resolv.conf has no upstream records an empty forwarder list and
+        # public DNS SERVFAILs. Recovery is stop tailscaled, then
+        # `resolvconf -d tailscale && resolvconf -u`, then start it. Do not
+        # replace resolvconf with systemd-resolved from another feature.
       };
     };
 }
