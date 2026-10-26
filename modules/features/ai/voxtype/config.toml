@@ -61,7 +61,8 @@ max_duration_secs = 120 # safety cap on one held recording
 # files live beside this config in sounds/. When on, cues also beep on
 # shortcut-length Ctrl presses, the accepted cost of Ctrl as PTT.
 enabled = false
-theme = "/home/simmeringc/nixos/modules/features/ai/voxtype/sounds"
+# Relative to the home directory, which is the voxtype user service's working directory.
+theme = "nixos/modules/features/ai/voxtype/sounds"
 volume = 0.7
 
 # The recording waveform overlay (voxtype-osd-gtk4, built via the package override in

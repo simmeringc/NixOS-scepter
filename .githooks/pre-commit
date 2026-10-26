@@ -8,7 +8,7 @@
 # by name so nothing outside README.md may cite one; module comments state claims and
 # never point at a section coordinate inside a document; README prose stays inside its
 # 120-character cap. Each of these drifted while it was only a rule; this hook is what
-# makes them mechanism. The checks mirror the ones written out in README.md.
+# makes them mechanism.
 #
 # Gate 2, secrets (gitleaks over the staged diff, via nix shell so nothing needs
 # installing). The sops-encrypted secrets/ files are ciphertext and pass clean.
@@ -21,15 +21,15 @@ fail() { echo "pre-commit: $1" >&2; exit 1; }
 diff <(LC_ALL=C ls -d modules/features/*/ | xargs -n1 basename) \
      <(awk '/^│   ├── features\//,/^│   └── hosts\//' README.md \
         | sed -n 's|^│   │   [├└]── \([a-z-]*\)/ .*|\1|p') >/dev/null \
-  || fail "README layout tree disagrees with modules/features/ (run the checks in README.md)"
+  || fail "README layout tree disagrees with modules/features/ (update the layout tree in README.md)"
 diff <(LC_ALL=C ls -d subsystems/*/ | xargs -n1 basename) \
      <(awk '/^├── subsystems\//,/^└── backlog\//' README.md \
         | sed -n 's|^│   [├└]── \([a-z-]*\)/ .*|\1|p') >/dev/null \
-  || fail "README layout tree disagrees with subsystems/ (run the checks in README.md)"
+  || fail "README layout tree disagrees with subsystems/ (update the layout tree in README.md)"
 diff <(LC_ALL=C ls backlog/*.md | xargs -n1 basename) \
      <(awk '/^└── backlog\//,0' README.md \
         | sed -n 's|^    [├└]── \([a-z0-9_-]*\.md\) .*|\1|p') >/dev/null \
-  || fail "README layout tree disagrees with backlog/ (run the checks in README.md)"
+  || fail "README layout tree disagrees with backlog/ (update the layout tree in README.md)"
 
 # --- Gate 1b: no README-section citations outside README.md ------------------------
 if git grep --cached -nIE "README(\.md)? §[0-9]|README(\.md)? [0-9]+\.[0-9]" -- ':!README.md' ; then
@@ -39,7 +39,7 @@ fi
 # --- Gate 1c: no section coordinates from modules/ into documents -------------------
 # No exemptions and no scoping: the section symbol followed by a digit does not appear
 # anywhere under modules/, full stop. The documentation posture behind this gate and
-# gate 1b is stated in README.md under Documentation and comments.
+# gate 1b is stated in README.md under Documenting & comments.
 if git grep --cached -nIE "§[0-9]" -- 'modules/' ; then
   fail "a staged module cites a section coordinate; state the claim, point at the file"
 fi

@@ -11,6 +11,7 @@
 {
   flake.modules.homeManager.trading =
     {
+      config,
       osConfig,
       lib,
       pkgs,
@@ -43,7 +44,7 @@
           genericName = "Trading Platform";
           exec = "tws";
           # Installed by the first run; a dangling icon just falls back to generic.
-          icon = "/home/simmeringc/tws/.install4j/tws.png";
+          icon = "${config.home.homeDirectory}/tws/.install4j/tws.png";
           terminal = false;
           categories = [
             "Office"

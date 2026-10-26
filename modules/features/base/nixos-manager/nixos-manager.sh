@@ -208,7 +208,7 @@ cmd_record_subjects() {
   missing="$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$known"))"
 
   # safe.directory is required, not defensive: this runs as root from activation against a
-  # repo owned by simmeringc, and git has refused that since 2.35.2 as "dubious ownership".
+  # repo owned by @user@, and git has refused that since 2.35.2 as "dubious ownership".
   # Without it every lookup below fails and the sweep records nothing at all.
   while read -r rev; do
     [ -n "$rev" ] || continue

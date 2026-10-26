@@ -55,7 +55,9 @@
         # Composition order matters: security-manager.sh (pipeline) + suite.sh (whole-posture
         # collectors) + main.sh (usage + dispatch, which must come last).
         text =
-          builtins.readFile ./update-pipeline.sh + builtins.readFile ./suite.sh + builtins.readFile ./main.sh;
+          builtins.readFile ./update-pipeline.sh
+          + builtins.replaceStrings [ "@home@" ] [ config.my.user.home ] (builtins.readFile ./suite.sh)
+          + builtins.readFile ./main.sh;
       };
     in
     {

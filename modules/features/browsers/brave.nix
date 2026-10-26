@@ -347,7 +347,7 @@
             if ingest.enable && config.my.security.manager.updates.enable then
               "${ingest.stateDir}/downloads"
             else
-              "/home/simmeringc/inbox";
+              "${config.my.user.home}/inbox";
 
           # PromptForDownloadLocation, the "ask where to save each file" dialog, would
           # belong right here and cannot: it is mandatory-only. Off in the profile, and in

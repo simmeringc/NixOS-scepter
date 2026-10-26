@@ -80,7 +80,7 @@
         # ydotoold daemon + "ydotool" group: voxtype's last typing fallback before clipboard.
         programs.ydotool.enable = true;
 
-        users.users.simmeringc.extraGroups = [
+        users.users.${config.my.user.name}.extraGroups = [
           "input" # read /dev/input/event*: the evdev hold-to-talk listener (keylogging surface, see header)
           "uinput" # write /dev/uinput: dotool injection (also used by mac-keys.nix and niri-control)
           "ydotool" # ydotoold socket access

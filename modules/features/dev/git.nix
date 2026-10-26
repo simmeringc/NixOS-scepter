@@ -10,8 +10,9 @@
           enable = true;
           # settings is the freeform git config (the former userName/extraConfig options).
           settings = {
-            user.name = "Conner Simmering";
-            user.email = "personal@example.com";
+            # Identity from the host's my.user (base/users.nix).
+            user.name = osConfig.my.user.fullName;
+            user.email = osConfig.my.user.email;
             init.defaultBranch = "main";
           };
 

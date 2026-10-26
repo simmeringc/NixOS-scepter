@@ -5,8 +5,8 @@
 #
 # ONE REPOSITORY PER PHYSICAL DISK, and the bucket is named after the disk:
 #
-#   ssd1:  s3:<endpoint>/simmeringc-ssd1, holding everything on the NVMe (/home plus /srv)
-#   hdd1:  s3:<endpoint>/simmeringc-hdd1, holding the media vault, once it exists
+#   ssd1:  s3:<endpoint>/<user>-ssd1, holding everything on the NVMe (/home plus /srv)
+#   hdd1:  s3:<endpoint>/<user>-hdd1, holding the media vault, once it exists
 #
 # REACHED OVER B2'S S3-COMPATIBLE API, NOT restic's native `b2:` BACKEND. That is a
 # forced move, not a preference, and it is worth knowing why before anyone "simplifies"
@@ -73,7 +73,7 @@
           bucket = cfg.ssd1Bucket;
           envSecret = "restic/b2-env-ssd1";
           paths = [
-            "/home/simmeringc"
+            config.my.user.home
             "/srv/immich" # empty today; covered from day one so photos are backed up the moment Immich is populated
 
             # NOTHING FROM /var/lib, and the directory was walked in full (2026-08-31)
@@ -137,13 +137,13 @@
             #
             # Losing it in a restore costs nothing. It is regenerable state by design, and
             # niri-clipboard.nix already treats it as app-managed rather than config.
-            "/home/simmeringc/.cache/cliphist"
+            "${config.my.user.home}/.cache/cliphist"
             # The T7's Cryptomator vault mounts under home while it is unlocked
             # (storage/cryptomator.nix): 1.6 TB that is the vault's own copy, already in
             # the hdd1 repository from its source. Root cannot even enter the FUSE mount
             # (no allow_other), which turned the 2026-09-05 final run into a warning
             # exit; excluded so the job neither errors on it nor ever ingests it.
-            "/home/simmeringc/.local/share/Cryptomator/mnt"
+            "${config.my.user.home}/.local/share/Cryptomator/mnt"
           ];
 
           # :00 every hour. 02:xx still lands after Immich's 02:00 database dump
@@ -238,7 +238,8 @@
 
         ssd1Bucket = lib.mkOption {
           type = lib.types.str;
-          default = "simmeringc-ssd1";
+          default = "${config.my.user.name}-ssd1";
+          defaultText = lib.literalExpression ''"''${config.my.user.name}-ssd1"'';
           description = ''
             B2 bucket holding the NVMe's repository, scoped to the sops
             `restic/b2-env-ssd1` key.
@@ -256,7 +257,8 @@
 
         hdd1Bucket = lib.mkOption {
           type = lib.types.str;
-          default = "simmeringc-hdd1";
+          default = "${config.my.user.name}-hdd1";
+          defaultText = lib.literalExpression ''"''${config.my.user.name}-hdd1"'';
           description = ''
             B2 bucket holding the media vault's repository, scoped to the sops
             `restic/b2-env-hdd1` key. Separate from `ssd1Bucket` so a leaked credential

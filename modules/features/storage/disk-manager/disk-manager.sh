@@ -317,7 +317,7 @@ EOF
 # version of this parsed `df --output=` positionally in awk, which works right up until a
 # mount point contains a space - and then the fields shift, the hand-built JSON is
 # malformed, and jq drops not that one row but the WHOLE list. A removable drive labelled
-# "My Passport" mounts at /run/media/simmeringc/My Passport and does exactly that. Asking a
+# "My Passport" mounts at /run/media/@user@/My Passport and does exactly that. Asking a
 # tool that already speaks JSON removes the failure mode rather than guarding it.
 #
 # -l is list mode: the default is a tree, which nests every mount under its parent and would

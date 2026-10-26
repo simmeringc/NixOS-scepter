@@ -34,6 +34,10 @@
       # Extra modules: the host's own declarations (profile, host-service toggles, facts).
       modules ? [ ],
     }:
+    let
+      # Captured here because inside the module below `config` is the NixOS configuration.
+      homeManagerModules = builtins.attrValues config.flake.modules.homeManager;
+    in
     inputs.nixpkgs.lib.nixosSystem {
       inherit system;
       specialArgs = { inherit inputs; };
@@ -61,7 +65,7 @@
 
           # Wiring shared by every host.
           (
-            { lib, ... }:
+            { lib, config, ... }:
             {
               networking.hostName = hostname;
 
@@ -77,7 +81,7 @@
                 # and silently breaks the user session at login.
                 backupFileExtension = "backup";
                 # Every homeManager-class dendritic module, into the primary user.
-                users.simmeringc.imports = builtins.attrValues config.flake.modules.homeManager;
+                users.${config.my.user.name}.imports = homeManagerModules;
               };
             }
           )

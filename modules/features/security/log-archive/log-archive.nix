@@ -67,7 +67,8 @@
 
         destination = lib.mkOption {
           type = lib.types.str;
-          default = "/home/simmeringc/nixos-logs";
+          default = "${config.my.user.home}/nixos-logs";
+          defaultText = lib.literalExpression ''"''${config.my.user.home}/nixos-logs"'';
           description = ''
             Archive root. Under the home directory on the root SSD, which is always
             mounted, so the nightly run never waits on the vault (LUKS, opened by hand
@@ -139,7 +140,7 @@
         # The archiver runs as root, so left alone the directory and every year/month
         # folder under it would be root's. Own the root of it for the user up front, so the
         # archive reads like any other folder in home (files land 0644, folders 0755).
-        systemd.tmpfiles.rules = [ "d ${cfg.destination} 0755 simmeringc users -" ];
+        systemd.tmpfiles.rules = [ "d ${cfg.destination} 0755 ${config.my.user.name} users -" ];
 
         systemd.services.log-archive = {
           description = "Archive completed days of audit, journal and network logs to ~/nixos-logs";

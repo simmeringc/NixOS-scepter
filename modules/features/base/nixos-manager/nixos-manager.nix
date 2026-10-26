@@ -45,7 +45,9 @@
         # (writeShellApplication prepends, not replaces). sudo is deliberately not a closure
         # dependency: the two commands that need it are interactive by design and the CLI
         # degrades to a clear error without it.
-        text = builtins.readFile ./nixos-manager.sh + builtins.readFile ./main.sh;
+        text =
+          builtins.replaceStrings [ "@user@" ] [ config.my.user.name ] (builtins.readFile ./nixos-manager.sh)
+          + builtins.readFile ./main.sh;
       };
     in
     {
@@ -54,7 +56,8 @@
 
         flake = lib.mkOption {
           type = lib.types.str;
-          default = "/home/simmeringc/nixos";
+          default = "${config.my.user.home}/nixos";
+          defaultText = lib.literalExpression ''"''${config.my.user.home}/nixos"'';
           description = ''
             Path to the flake repository. Used for two things: resolving each generation's
             recorded revision into a commit subject, and reading the lock file. A wrong path

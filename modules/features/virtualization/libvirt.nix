@@ -39,7 +39,7 @@
 
         # Manage guests without sudo: members of the libvirtd group talk to the system
         # daemon. Merges with the base extraGroups list (base/users.nix).
-        users.users.simmeringc.extraGroups = [ "libvirtd" ];
+        users.users.${config.my.user.name}.extraGroups = [ "libvirtd" ];
 
         # virtio-win driver ISO available on the host. Mount it as a second CD-ROM when
         # installing Windows so it can load paravirtualized disk/network drivers.

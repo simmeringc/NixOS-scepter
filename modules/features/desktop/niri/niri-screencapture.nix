@@ -84,7 +84,7 @@
       # one, which is the same silent fallback by another route.
       #
       # Verify after a switch with `dconf read /io/github/seadve/Kooha/saving-location`: it
-      # prints `b'/home/simmeringc/inbox'` when the value is a well-formed bytestring, and a
+      # prints `b'/home/<user>/inbox'` when the value is a well-formed bytestring, and a
       # bare `[byte ...]` list when the terminator is missing.
       koohaDir = "${config.home.homeDirectory}/inbox";
       koohaSavingLocation = lib.hm.gvariant.mkArray lib.hm.gvariant.type.uchar (

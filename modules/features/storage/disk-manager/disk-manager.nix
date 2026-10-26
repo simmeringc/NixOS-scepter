@@ -155,7 +155,7 @@
         # closure, and the degradation is honest - `browse` still mounts the snapshot and
         # prints the path, it just does not open a window.
         text =
-          builtins.readFile ./disk-manager.sh
+          builtins.replaceStrings [ "@user@" ] [ config.my.user.name ] (builtins.readFile ./disk-manager.sh)
           + builtins.readFile ./restore-test.sh
           + builtins.readFile ./main.sh;
       };
@@ -228,7 +228,7 @@
         luksHeaderBackup = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
           default = null;
-          example = "/home/simmeringc/luks-header-hdd-1_2026-08-17.img";
+          example = "/home/alice/luks-header-hdd-1_2026-08-17.img";
           description = ''
             Path of the vault's LUKS header backup image, so the Keys page can report
             whether it still exists. The header is the one artifact in the whole design

@@ -18,13 +18,13 @@
 # Merges into modules.nixos.base.
 {
   flake.modules.nixos.base =
-    { pkgs, ... }:
+    { config, pkgs, ... }:
     {
       programs.nh = {
         enable = true;
 
         # Default flake for `nh os` (sets NH_FLAKE), so the commands need no --flake.
-        flake = "/home/simmeringc/nixos";
+        flake = "${config.my.user.home}/nixos";
 
         # Off deliberately. `nh clean` deletes generations, which is the one thing nix.nix
         # refuses to do on a timer (see its gc comment: full rollback history stays intact,

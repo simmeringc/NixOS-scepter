@@ -26,7 +26,7 @@
           # disk on purpose (the machine must decrypt unattended at boot); its at-rest
           # protection is the LUKS2 root (landed 2026-09-03). Impermanence was declined
           # (backlog/2026-09-04_impermanence.md), so the path stays in home.
-          age.keyFile = "/home/simmeringc/.config/sops/age/keys.txt";
+          age.keyFile = "${config.my.user.home}/.config/sops/age/keys.txt";
 
           # Never mint a key silently: a fresh machine must restore the Bitwarden key,
           # not generate a new one that can't read the committed secrets.
@@ -46,7 +46,7 @@
         # the security-surface check reports it exposed. Pin it to 0600 at every boot;
         # `z` only adjusts an existing file and never creates one.
         systemd.tmpfiles.rules = [
-          "z /home/simmeringc/.config/sops/age/keys.txt 0600 simmeringc users -"
+          "z ${config.my.user.home}/.config/sops/age/keys.txt 0600 ${config.my.user.name} users -"
         ];
       };
     };

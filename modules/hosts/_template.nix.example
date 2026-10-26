@@ -3,7 +3,7 @@
 #
 # To add a host:
 #   1. cp modules/hosts/_template.nix.example modules/hosts/<hostname>.nix
-#   2. On the new machine, generate its hardware scan (or run bash ~/nixos/nix_init.sh,
+#   2. On the new machine, generate its hardware scan (or run bash ~/nixos/nix-init.sh,
 #      which does this and rebuilds):
 #        sudo nixos-generate-config --show-hardware-config > ~/nixos/hardware/<hostname>.nix
 #   3. git add the new files (the flake cannot see untracked files).
@@ -20,6 +20,12 @@
     hardware = ../../hardware/REPLACE_ME.nix;
     modules = [
       {
+        # The primary user. Every module reads the login name and home directory from here;
+        # fullName and email feed git.
+        my.user.name = "REPLACE_ME_USER";
+        # my.user.fullName = "Your Name";
+        # my.user.email    = "you@example.com";
+
         # Pick ONE profile (or set my.roles.* directly for a custom mix):
         #   my.profiles.workstation.enable = true;  # desktop + GUI apps + full dev toolchain
         #   my.profiles.server.enable      = true;  # CLI dev toolchain + networking, no GUI
@@ -32,7 +38,7 @@
         # my.virtualization.podman.enable = true;
 
         # A server defaults to no desktop. For a graphical host, the workstation profile
-        # defaults to GNOME; override with:
+        # defaults to niri; override with:
         # my.desktop.environment = "plasma";
 
         # If this machine was installed on a different NixOS release, pin its state format:

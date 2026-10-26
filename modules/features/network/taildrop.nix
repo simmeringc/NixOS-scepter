@@ -17,7 +17,7 @@
 # the daemon's inbox and prints an error into the journal - invisible in exactly the way
 # this module exists to prevent. Renaming means a resend always arrives.
 #
-# Needs no sudo because network/tailscale.nix passes `--operator=simmeringc`, which is what
+# Needs no sudo because network/tailscale.nix passes `--operator=<user>`, which is what
 # lets this user drive tailscaled at all. If that flag ever goes, this unit fails with a
 # permission error rather than silently receiving nothing.
 {
@@ -32,7 +32,7 @@
     let
       # `or false` because the standalone Home Manager entry point (hosts/home.nix) injects
       # only a roles stub for osConfig, with no my.network in it. Without this the
-      # `home-manager switch --flake ~/nixos#simmeringc` path fails to evaluate.
+      # `home-manager switch --flake ~/nixos#<user>` path fails to evaluate.
       # Also gated on xdg.userDirs, and that is not belt-and-braces. With user-dirs off,
       # `xdg.userDirs.download` falls back to its stock default of ~/Downloads, and the
       # ExecStartPre below would then CREATE that folder - manufacturing the very

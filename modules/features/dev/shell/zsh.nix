@@ -18,7 +18,7 @@
 # Gated on the cli role: every interactive host (workstation or server) wants the shell.
 # See modules/features/profiles/profiles.nix.
 {
-  # System: register zsh and make it simmeringc's login shell.
+  # System: register zsh and make it the primary user's login shell.
   flake.modules.nixos.zsh =
     {
       config,
@@ -31,7 +31,7 @@
         # Installs zsh, writes /etc/zshrc, and enables global completion so the shell is a
         # first-class citizen (and a valid entry in /etc/shells for login/mosh/ssh).
         programs.zsh.enable = true;
-        users.users.simmeringc.shell = pkgs.zsh;
+        users.users.${config.my.user.name}.shell = pkgs.zsh;
       };
     };
 

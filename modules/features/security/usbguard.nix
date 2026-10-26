@@ -63,7 +63,7 @@
           # Let the user drive the daemon (allow-device, list-devices) without sudo.
           IPCAllowedUsers = [
             "root"
-            "simmeringc"
+            config.my.user.name
           ];
           # Generated allowlist (see header). Immutable at runtime (NixOS-managed), so a
           # temporary allow is a CLI command that evaporates at reboot and a permanent one

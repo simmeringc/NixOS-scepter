@@ -86,7 +86,11 @@
       # to read it - and it must stay the last local bookmark in the file or the section opens
       # in the middle of the one above. An unpatched kio ignores it and the entry is an
       # ordinary place.
-      placesSeed = ./user-places.xbel;
+      placesSeed = pkgs.writeText "user-places.xbel" (
+        builtins.replaceStrings [ "@home@" ] [ config.home.homeDirectory ] (
+          builtins.readFile ./user-places.xbel
+        )
+      );
       # Panel set and default view mode; see the dolphinStateSeed comment below.
       stateSeed = ./dolphinstaterc;
       viewSeed = ./view-properties.directory;

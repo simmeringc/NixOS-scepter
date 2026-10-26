@@ -353,7 +353,8 @@
 
         owner = lib.mkOption {
           type = lib.types.str;
-          default = "simmeringc";
+          default = config.my.user.name;
+          defaultText = lib.literalExpression "config.my.user.name";
           description = ''
             User owning the staging tree. The plan rejects a separate ingest uid on
             purpose: only nixos-rebuild is NOPASSWD here, so a dedicated user would add
@@ -479,6 +480,12 @@
           # is scanned by tools only and never read by an agent, so a boolean verdict
           # per file is exactly the right output shape.
           pkgs.oletools
+
+          # Archive listing (bsdtar from libarchive): zip, 7z, rar, tar and iso, read
+          # without extracting, so a `../` path or an absolute symlink is seen before
+          # anything is unpacked. It parses attacker bytes too, so run it through the
+          # sandbox: `security-manager-ingest-sandbox <dir> bsdtar -tvf <archive>`.
+          pkgs.libarchive
 
           # NFD to NFC filename normalization. macOS stores decomposed filenames and
           # Linux does not normalize, so accented names arrive looking correct and

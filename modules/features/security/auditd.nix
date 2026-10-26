@@ -29,7 +29,8 @@
       cfg = config.my.security.auditd;
       lcfg = config.my.security.auditd.laurel;
       # This user's home; the user-persistence watches are absolute paths.
-      home = "/home/simmeringc";
+      home = config.my.user.home;
+      user = config.my.user.name;
     in
     {
       options.my.security.auditd = {
@@ -189,12 +190,12 @@
           # then fail every activation and login that writes there. Explicit, user-owned
           # parents first; existing ones are left as they are.
           systemd.tmpfiles.rules = [
-            "d ${home}/.config 0755 simmeringc users -"
-            "d ${home}/.local 0755 simmeringc users -"
-            "d ${home}/.config/autostart 0755 simmeringc users -"
-            "d ${home}/.local/bin 0755 simmeringc users -"
-            "f ${home}/.bashrc 0644 simmeringc users -"
-            "f ${home}/.profile 0644 simmeringc users -"
+            "d ${home}/.config 0755 ${user} users -"
+            "d ${home}/.local 0755 ${user} users -"
+            "d ${home}/.config/autostart 0755 ${user} users -"
+            "d ${home}/.local/bin 0755 ${user} users -"
+            "f ${home}/.bashrc 0644 ${user} users -"
+            "f ${home}/.profile 0644 ${user} users -"
           ];
           systemd.services.audit-rules-nixos = {
             after = [ "systemd-tmpfiles-setup.service" ];
@@ -248,7 +249,7 @@
           environment.etc."laurel/config.toml".text = ''
             directory = "/var/log/laurel"
             user = "_laurel"
-            read-users = [ "simmeringc" ]
+            read-users = [ "${user}" ]
             input = "stdin"
             statusreport-period = 0
 
@@ -271,7 +272,7 @@
           users.groups._laurel = { };
           systemd.tmpfiles.rules = [
             "d /var/log/laurel 0755 _laurel _laurel - -"
-            "a+ /var/log/laurel - - - - u:simmeringc:rX,d:u:simmeringc:rX"
+            "a+ /var/log/laurel - - - - u:${user}:rX,d:u:${user}:rX"
           ];
 
           # Migration shim until the next reboot: the RUNNING laurel still has the
@@ -286,7 +287,7 @@
             wantedBy = [ "multi-user.target" ];
             serviceConfig = {
               Type = "oneshot";
-              ExecStart = "${pkgs.bash}/bin/sh -c '${pkgs.acl}/bin/setfacl -m u:simmeringc:r /var/log/laurel/audit.log* 2>/dev/null || true'";
+              ExecStart = "${pkgs.bash}/bin/sh -c '${pkgs.acl}/bin/setfacl -m u:${user}:r /var/log/laurel/audit.log* 2>/dev/null || true'";
             };
           };
           systemd.paths.laurel-acl-migrate = {

@@ -11,6 +11,7 @@
 {
   flake.modules.homeManager.trading =
     {
+      config,
       osConfig,
       lib,
       pkgs,
@@ -44,7 +45,7 @@
           genericName = "Trading Platform";
           exec = "thinkorswim";
           # Installed by the first run; a dangling icon just falls back to generic.
-          icon = "/home/simmeringc/thinkorswim/.install4j/thinkorswim.png";
+          icon = "${config.home.homeDirectory}/thinkorswim/.install4j/thinkorswim.png";
           terminal = false;
           categories = [
             "Office"

@@ -44,7 +44,7 @@
     }:
     {
       # `or false` on both: hosts/home.nix stubs osConfig with roles only, and a
-      # bare access breaks `home-manager switch --flake ~/nixos#simmeringc`.
+      # bare access breaks `home-manager switch --flake ~/nixos#<user>`.
       config =
         lib.mkIf ((osConfig.my.network.mullvad.enable or false) && (osConfig.my.roles.graphical or false))
           {

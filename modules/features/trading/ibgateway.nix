@@ -9,6 +9,7 @@
 {
   flake.modules.homeManager.trading =
     {
+      config,
       osConfig,
       lib,
       pkgs,
@@ -38,7 +39,7 @@
           genericName = "Trading API Gateway";
           exec = "ibgateway";
           # Installed by the first run; a dangling icon just falls back to generic.
-          icon = "/home/simmeringc/ibgateway/.install4j/ibgateway.png";
+          icon = "${config.home.homeDirectory}/ibgateway/.install4j/ibgateway.png";
           terminal = false;
           categories = [
             "Office"

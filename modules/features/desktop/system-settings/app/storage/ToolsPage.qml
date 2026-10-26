@@ -10,6 +10,7 @@
 // fails when pressed. The CLI answers which are present, so this page cannot claim one that
 // is not installed.
 import QtQuick
+import Quickshell
 import qs
 import qs.storage
 
@@ -182,7 +183,7 @@ Flickable {
         }
         AButton {
           label: "Home folder"
-          onClicked: StorageStore.openIn("/home/simmeringc")
+          onClicked: StorageStore.openIn(Quickshell.env("HOME"))
         }
       }
     }

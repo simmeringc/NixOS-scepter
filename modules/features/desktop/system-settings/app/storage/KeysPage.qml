@@ -43,7 +43,7 @@ Flickable {
     },
     {
       id: "b2-ssd1",
-      title: "Bucket key  (simmeringc-ssd1)",
+      title: "Bucket key  (ssd1)",
       info: "keys.model",
       protects: "Upload and read for the working-set bucket, nothing else: scoped to the one bucket, no delete capability. A leak reaches one repository and cannot destroy even that one.",
       copy: "None needed: it is re-mintable from the master key in minutes.",
@@ -52,7 +52,7 @@ Flickable {
     },
     {
       id: "b2-hdd1",
-      title: "Bucket key  (simmeringc-hdd1)",
+      title: "Bucket key  (hdd1)",
       info: "keys.model",
       protects: "Upload and read for the archive bucket. Its missing delete capability is one of the TWO things keeping the archive append-only; the other is the empty retention policy. There is nothing behind those two.",
       copy: "None needed: re-mintable from the master key.",

@@ -64,7 +64,7 @@
           # without sudo. Set at every daemon start like --ssh, so it survives a reinstall.
           extraSetFlags = [
             "--ssh"
-            "--operator=simmeringc"
+            "--operator=${config.my.user.name}"
           ];
         };
 

@@ -579,6 +579,8 @@ start on it.
   yara, gitleaks, trufflehog, oletools, `file`, `b3sum` and convmv. Bucket-aware
   scheduling exists as shell, not as a tool. **Clustering does not exist** and is the
   main thing standing between this and a usable review surface.
+  _Amended 2026-10-25: libarchive added, so `bsdtar -tvf` lists an archive inside the
+  sandbox before anything is extracted._
 - **I3, the agent pass.** Headless Claude over clusters, with the rule floor, the
   untrusted-data framing, and the `VERDICT:` first line. Degrades to `agent=skipped`
   without the CLI, exactly like `pull`.
