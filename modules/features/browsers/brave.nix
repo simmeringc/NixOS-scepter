@@ -260,6 +260,9 @@
   # manual, permanently; the code belongs in Bitwarden.
   flake.modules.nixos.brave =
     { config, lib, ... }:
+    let
+      ingest = config.my.security.manager.ingest;
+    in
     {
       config = lib.mkIf config.my.roles.graphical {
         # Extensions are NOT here. They install as ordinary extensions from the user half
@@ -328,16 +331,23 @@
         # header for what that channel does and for the one-time-click caveat on a profile
         # that already holds a value.
         environment.etc."brave/policies/recommended/defaults.json".text = builtins.toJSON {
-          # Downloads land in ~/inbox, which is where things that still need sorting go on
-          # this machine; ~/Downloads is left to whatever else writes there.
+          # Downloads land in the ingest staging tree (security-manager/ingest-scan.nix),
+          # outside $HOME, so no thumbnailer, indexer, sync client or backup sees a file
+          # before it is scanned with security-manager-ingest-sandbox and copied out by
+          # hand. ~/inbox, the target until 2026-10-25, is the fallback when the ingest
+          # toolchain is off, because Brave cannot create a directory under /var/lib.
           #
-          # The path is spelled out because Brave's policy path variables cannot build it.
-          # DownloadDirectory does expand ${user_name}, ${machine_name}, ${documents} and
-          # ${profile}, but the binary carries no ${home} and no ${users}, and an
+          # The fallback is spelled out because Brave's policy path variables cannot build
+          # it. DownloadDirectory does expand ${user_name}, ${machine_name}, ${documents}
+          # and ${profile}, but the binary carries no ${home} and no ${users}, and an
           # unrecognised variable is not an error -- it is taken literally, so a guess
           # creates a directory named after the guess. A literal path matches what
           # base/nh.nix and base/nixos-manager.nix already do for the same reason.
-          DownloadDirectory = "/home/simmeringc/inbox";
+          DownloadDirectory =
+            if ingest.enable && config.my.security.manager.updates.enable then
+              "${ingest.stateDir}/downloads"
+            else
+              "/home/simmeringc/inbox";
 
           # PromptForDownloadLocation, the "ask where to save each file" dialog, would
           # belong right here and cannot: it is mandatory-only. Off in the profile, and in

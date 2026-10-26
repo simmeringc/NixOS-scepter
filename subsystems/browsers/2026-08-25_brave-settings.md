@@ -4,7 +4,7 @@ _Snapshot: 2026-08-25. Status: **the Nix half is built and live. The by-hand che
 applied to the pre-wipe profile (P3A off, daily stats ping off, Memory Saver on at Maximum,
 extensions restored by Brave Sync); the 2026-09-03 root reinstall started a fresh profile and
 none of that has been reapplied. Only the recommended policies hold there (startup on the
-New Tab page, downloads to `~/inbox`, the autofill and metrics switches). Outstanding: the
+New Tab page, downloads to the ingest staging folder, the autofill and metrics switches). Outstanding: the
 whole checklist, the sync chain, every extension, the password breach check, the Shields
 level (amendment at the end).** Subject: `browsers/brave.nix`,
 `/etc/brave/policies/recommended/`. Companion to `2026-08-23_chrome-only.md` (which browser
@@ -54,7 +54,7 @@ not expose the flag. Re-check after a major Brave bump; the flag does change.
 | `PasswordManagerEnabled` | Brave's own password manager, off |
 | `AutofillAddressEnabled` | Save and fill addresses, off |
 | `AutofillCreditCardEnabled` | Save and fill payment methods, off (covers the CVC toggle) |
-| `DownloadDirectory` | `~/inbox` |
+| `DownloadDirectory` | `/var/lib/security-manager/ingest/downloads` (was `~/inbox` until 2026-10-25) |
 | `RestoreOnStartup` | `5`, the New Tab page |
 | `SearchSuggestEnabled` | Improve search suggestions, off |
 | `MetricsReportingEnabled` | Chromium crash-and-usage reporting, off |
@@ -329,3 +329,9 @@ above describe the pre-wipe one. Read live 2026-09-04:
   `Preferences`, which on a fresh profile means the recommended `RestoreOnStartup = 5`
   supplies the New Tab page, and `DownloadDirectory` supplies `~/inbox` the same way.
 - The password breach check and the Shields level are open as before.
+
+_Amended 2026-10-25: `DownloadDirectory` moved from `~/inbox` to
+`/var/lib/security-manager/ingest/downloads`, the ingest staging tree outside `$HOME`, so
+a download is scanned in the ingest sandbox before it is copied anywhere it gets indexed or
+synced. The profile holds no download directory, so the change takes effect without a click.
+`~/inbox` is the fallback when the ingest toolchain is off._

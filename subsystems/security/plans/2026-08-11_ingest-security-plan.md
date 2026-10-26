@@ -588,6 +588,9 @@ start on it.
   migration script.
 - **I5, unscheduled.** Content-addressed dedup across batches; a retention policy for
   quarantined staging; wiring `quick` into the browser download directory as a watch.
+  _Amended 2026-10-25: half of the watch exists. Brave downloads land in
+  `/var/lib/security-manager/ingest/downloads` (`browsers/brave.nix`). Scanning and the copy
+  out are still by hand with `security-manager-ingest-sandbox`; nothing watches the folder._
 
 ## Performance
 

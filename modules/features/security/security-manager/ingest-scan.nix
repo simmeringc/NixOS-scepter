@@ -442,6 +442,9 @@
         systemd.tmpfiles.rules = [
           "d ${icfg.stateDir} 0700 ${icfg.owner} users - -"
           "d ${clamavDb} 0700 ${icfg.owner} users - -"
+          # Brave's download directory (browsers/brave.nix). Every browser download lands
+          # here unreviewed and leaves only by a deliberate copy into $HOME.
+          "d ${icfg.stateDir}/downloads 0700 ${icfg.owner} users - -"
         ];
 
         environment.systemPackages = [
