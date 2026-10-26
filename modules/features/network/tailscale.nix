@@ -11,9 +11,28 @@
 # fit are subsystems/network/2026-09-03_tailnet-and-tailcat.md.
 {
   flake.modules.nixos.tailscale =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     let
       cfg = config.my.network.tailscale;
+      # resolv.conf normally lists only Tailscale's stub. The ISP servers live
+      # in NetworkManager's resolvconf key. A start that reads the stub file
+      # alone records an empty forwarder list, and public DNS then SERVFAILs.
+      dnsPrep = pkgs.writeShellScript "tailscaled-resolvconf-prep" ''
+        if awk '$1 == "nameserver" && $2 != "100.100.100.100" && $2 != "fd7a:115c:a1e0::53" { found = 1 } END { exit !found }' /etc/resolv.conf; then
+          exit 0
+        fi
+        key=/run/resolvconf/keys/NetworkManager
+        if [ ! -f "$key" ] || ! awk '$1 == "nameserver" { found = 1 } END { exit !found }' "$key"; then
+          exit 0
+        fi
+        resolvconf -d tailscale || true
+        resolvconf -u || true
+      '';
     in
     {
       options.my.network.tailscale.enable =
@@ -53,11 +72,27 @@
         # firewall, while the rest of the firewall stays strict.
         networking.firewall.trustedInterfaces = [ "tailscale0" ];
 
-        # tailscaled is the exclusive resolvconf owner. A restart while
-        # /etc/resolv.conf has no upstream records an empty forwarder list and
-        # public DNS SERVFAILs. Recovery is stop tailscaled, then
-        # `resolvconf -d tailscale && resolvconf -u`, then start it. Do not
-        # replace resolvconf with systemd-resolved from another feature.
+        # Republish NetworkManager before every tailscaled start, and restart
+        # tailscaled when that script changes. Do not replace resolvconf with
+        # systemd-resolved from another feature: tailscaled is the exclusive
+        # owner of resolv.conf on this host.
+        systemd.services.tailscaled.restartTriggers = lib.mkIf config.networking.resolvconf.enable [
+          dnsPrep
+        ];
+        systemd.services.tailscaled-resolvconf-prep = lib.mkIf config.networking.resolvconf.enable {
+          description = "Republish NetworkManager DNS before tailscaled reads resolv.conf";
+          wantedBy = [ "tailscaled.service" ];
+          before = [ "tailscaled.service" ];
+          after = [ "NetworkManager-wait-online.service" ];
+          path = [
+            config.networking.resolvconf.package
+            pkgs.gawk
+          ];
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = dnsPrep;
+          };
+        };
       };
     };
 }
