@@ -1,4 +1,10 @@
-# Scepter: a hardened, fully declarative NixOS workstation
+<h1 align="center">Scepter: a hardened, fully declarative NixOS workstation</h1>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/NixOS-unstable-5277C3.svg" alt="NixOS unstable">
+  <img src="https://img.shields.io/badge/Nix-Flakes-5277C3.svg" alt="Nix Flakes">
+</p>
 
 > A [**scepter**](https://en.wikipedia.org/wiki/Sceptre) (also spelled *sceptre*) is a ceremonial
 > staff carried by a ruling monarch as a symbol of royal authority. It can also refer figuratively
@@ -8,16 +14,16 @@
 
 ## To use it yourself
 
-1. **Clone it to `~/nixos`**, the path the rebuild helpers and skills expect:
+1. **Clone it to `~/nixos`:** the path the rebuild helpers and skills expect:
    `git clone https://github.com/simmeringc/NixOS-scepter ~/nixos`.
-2. **Set your user name in the host file.** In `modules/hosts/nixos-scepter.nix`, or your
+2. **Set your user name in the host file:** In `modules/hosts/nixos-scepter.nix`, or your
    own host file from step 3, set `my.user.name` to your login name, and
    `my.user.fullName` and `my.user.email` for git.
-3. **Write your own host and hardware files.** Copy `modules/hosts/_template.nix.example`
+3. **Write your own host and hardware files:** Copy `modules/hosts/_template.nix.example`
    to `modules/hosts/<hostname>.nix`. For `hardware/<hostname>.nix`, follow
    `hardware/nixos-scepter.nix`: write the disko disk layout by hand, with your disk's
    serial, and let `nix-init.sh` add the hardware scan.
-4. **Bring your own secrets.** Make an age key, put its public half in `.sops.yaml`, and
+4. **Bring your own secrets:** Make an age key, put its public half in `.sops.yaml`, and
    create `secrets/secrets.yaml` with `sops`. Or set `my.security.sops.enable = false` in
    the host, along with `my.services.mediaVault.enable` and `my.storage.diskManager.enable`
    (`secrets/README.md`).
@@ -32,31 +38,31 @@ rebuild command, and the machine matches the file. A wiped machine rebuilds into
 machine, and nothing on it changes until you change it. Five rules decide how Scepter
 organizes those files.
 
-- **One flake is the single source of truth.** A *flake* is the file Nix starts from. It
+- **One flake is the single source of truth:** A *flake* is the file Nix starts from. It
   names every ingredient at an exact version and produces the finished machine. Scepter
   has one flake for every machine and user environment, so two machines cannot drift apart.
   *In Nix terms:* one `flake.nix`, with a `flake.lock` pinning every input revision.
 
-- **The file tree is the wiring (the dendritic pattern).** Saving a new `.nix` file under
+- **The file tree is the wiring (the dendritic pattern):** Saving a new `.nix` file under
   `modules/` puts it in the build. There is no import list to update, so no file is left
   out by mistake.
   *In Nix terms:* every `.nix` file except `flake.nix` is a `flake-parts` module,
   auto-imported by `import-tree`.
 
-- **Grouped by feature, not by layer.** One file owns one subject and does everything that
+- **Grouped by feature, not by layer:** One file owns one subject and does everything that
   subject needs. `features/network/syncthing.nix` opens the firewall ports and runs the
   sync daemon as the user, in one file, behind one switch.
   *In Nix terms:* feature-oriented, not `nixos/` vs `home/`. One feature file can configure
   the NixOS layer and the Home Manager layer for the same subject.
 
-- **Features offer switches; hosts flip them.** A feature file holds the real work and
+- **Features offer switches; hosts flip them:** A feature file holds the real work and
   exposes one switch. A machine's file only picks switches: the line
   `my.gaming.steam.enable = true;` in `modules/hosts/nixos-scepter.nix` installs Steam, and
   the next machine uses the same line.
   *In Nix terms:* features declare `options.my.*`; hosts are thin files that set them.
   Reuse means importing the module and setting the option, never copying between hosts.
 
-- **Staged rollout.** The layers that can stop a machine booting are written switched off,
+- **Staged rollout:** The layers that can stop a machine booting are written switched off,
   then turned on one at a time, with a reboot in between. When boot breaks, only one thing
   has changed.
   *In Nix terms:* an advanced layer ships as a disabled feature and is enabled on its own.
@@ -72,7 +78,7 @@ turns the option on, and machine-specific config stays out of shared modules.
 
 Each part below is a group of feature modules behind switches.
 
-- **The layout.** 208 modules, with no import list, exposing 88 `my.*` switches. A host
+- **The layout:** 208 modules, with no import list, exposing 88 `my.*` switches. A host
   picks a profile, and the profile decides whether the same modules build a desktop
   workstation or a headless server. The user's dotfiles also apply on their own, on a
   machine that is not NixOS.
@@ -80,21 +86,21 @@ Each part below is a group of feature modules behind switches.
   on roles. Home Manager runs inside the NixOS build and is also exposed as
   `homeConfigurations.<user>`.
 
-- **An encrypted, signed boot.** The root disk is encrypted, the TPM2 chip unlocks it at
+- **An encrypted, signed boot:** The root disk is encrypted, the TPM2 chip unlocks it at
   boot without a passphrase, and the firmware starts only a bootloader and kernel signed
   with your own keys.
   *In Nix terms:* disko declares the LUKS2 + btrfs root in `hardware/nixos-scepter.nix`;
   `boot/tpm2-unlock.nix` unlocks it and `boot/secure-boot.nix` signs the chain with
   lanzaboote.
 
-- **Updates you approve.** Nothing updates itself. A proposed update is built beside the
+- **Updates you approve:** Nothing updates itself. A proposed update is built beside the
   running system without switching to it, compared against it, scanned for known CVEs, and
   held in quarantine until you merge it.
   *In Nix terms:* Security Manager builds each `flake.lock` bump on a candidate branch,
   diffs the closures (nvd, nix-diff), scans them (vulnix, grype), holds each flake input
   for 7 days by default, and merges only through `security-manager apply`.
 
-- **Endpoint security.** Secrets are decrypted at activation and never stored in plaintext
+- **Endpoint security:** Secrets are decrypted at activation and never stored in plaintext
   in the build. The kernel is hardened. The machine records what ran, what connected out,
   what was plugged in, and whether the installed system still matches what Nix built.
   Selected apps run confined, incoming files can be scanned offline in a sandbox before
@@ -103,20 +109,20 @@ Each part below is a group of feature modules behind switches.
   persistence checks; a weekly `nix-store --verify --check-contents`; OpenSnitch;
   usbguard; nixpak confinement; the Security Manager ingest sandbox; `rotate-keys`.
 
-- **Recovery.** Encrypted backups, a local binary cache of the built system so a
+- **Recovery:** Encrypted backups, a local binary cache of the built system so a
   reinstall needs no network, and a bare-metal
   [reinstall runbook](subsystems/portability/2026-09-03_root-reinstall.md).
   *In Nix terms:* restic to encrypted object storage
   ([backup plan](subsystems/storage/2026-08-08_backup-encryption-plan.md)), plus the
   disko layout and `nix-init.sh` for the rebuild.
 
-- **The desktop.** The niri scrolling compositor and the Noctalia shell (bar, launcher,
+- **The desktop:** The niri scrolling compositor and the Noctalia shell (bar, launcher,
   notifications, lock screen), with a System Settings app and 29 patches to upstream
   projects that fix or extend them.
   *In Nix terms:* `desktop/niri/` and `desktop/system-settings/` (a QML app). Each patch
   sits beside the module that applies it.
 
-- **The applications.** About sixty desktop apps and command-line tools, covering development, AI
+- **The applications:** About sixty desktop apps and command-line tools, covering development, AI
   tooling, communication, notes and office, media production, gaming and networking, each installed
   and configured from the repo instead of by hand.
   *In Nix terms:* each app is a feature module under `modules/features/<area>/`, switched on by the
@@ -126,15 +132,15 @@ Each part below is a group of feature modules behind switches.
 
 ## Known limitations
 
-- **Confining apps is slow work.** Each app needs its own sandbox grants. Three of 59
+- **Confining apps is slow work:** Each app needs its own sandbox grants. Three of 59
   launchable apps run confined (Obsidian, Discord and Thunderbird); the rest run normally.
-- **Every update needs a review.** Each input bump is reviewed by a person and waits out
+- **Every update needs a review:** Each input bump is reviewed by a person and waits out
   the quarantine, so a security fix arrives only when you pull it, a week later by default.
-- **The desktop carries patches.** The 29 patches to niri, Noctalia and other upstream
+- **The desktop carries patches:** The 29 patches to niri, Noctalia and other upstream
   projects must be refreshed whenever those projects change.
-- **Two sensors only watch.** OpenSnitch logs outbound connections without blocking them,
+- **Two sensors only watch:** OpenSnitch logs outbound connections without blocking them,
   and usbguard records devices without enforcing a policy.
-- **The store check has a ceiling.** It catches drift and tampering by ordinary means, not
+- **The store check has a ceiling:** It catches drift and tampering by ordinary means, not
   an attacker with root who also rewrites the Nix database.
 
 ---
@@ -144,7 +150,7 @@ Each part below is a group of feature modules behind switches.
 Reasons 1 and 2 are why the machine runs on NixOS. Reasons 3 to 6 are why the config is
 split into modules instead of one `configuration.nix`.
 
-1. **Rebuild a whole machine from this repo.** The repo describes everything on the
+1. **Rebuild a whole machine from this repo:** The repo describes everything on the
    machine, down to the settings inside each program. On a blank disk, install NixOS, clone
    the repo, run one command, and the machine comes back as it was.
    *In this repo:* `nix-init.sh` regenerates the hardware scan and rebuilds. Home Manager
@@ -154,31 +160,31 @@ split into modules instead of one `configuration.nix`.
    sops with a private key kept out of the repo (*Application config: declarative vs
    app-managed*).
 
-2. **Nothing changes until you change it.** Every input is pinned to an exact revision, so
+2. **Nothing changes until you change it:** Every input is pinned to an exact revision, so
    the same repo builds the same system tomorrow and next year. You run and review each upgrade,
    and each rebuild leaves the previous system in the boot menu to roll back to.
    *In this repo:* `flake.lock` holds the pinned revisions, input updates go through the
    Security Manager quarantine and review, and the automatic garbage collection keeps old
    generations so the rollback entries survive (*Everyday commands*).
 
-3. **Scale.** No file may assume there is only one host. The repo is meant to manage every
+3. **Scale:** No file may assume there is only one host. The repo is meant to manage every
    machine and user environment.
    *In this repo:* features are written host-agnostic, and each machine's facts live in
    `modules/hosts/`.
 
-4. **Reuse over duplication.** A feature wanted on two machines is written once, and the
+4. **Reuse over duplication:** A feature wanted on two machines is written once, and the
    machines set the parts they need differently. Pasting it twice means fixing every
    future bug in it twice.
    *In this repo:* hardware-agnostic features with per-host overrides, not copy-pasted
    blocks between machines.
 
-5. **Built for AI edits.** An agent edits a small single-subject file safely and a sprawling
+5. **Built for AI edits:** An agent edits a small single-subject file safely and a sprawling
    one badly.
    *In this repo:* small single-concern modules, a pre-commit hook that rejects
    documentation drift (`.githooks/pre-commit`), and 103 dated records across 30
    subsystems that explain each decision.
 
-6. **Auditability.** `nix flake check` validates the whole configuration before anything
+6. **Auditability:** `nix flake check` validates the whole configuration before anything
    is built.
    *In this repo:* auditd and osquery record what ran and what persisted, and a weekly
    re-hash of the store reports any path whose contents no longer match the build.
@@ -298,7 +304,7 @@ Three words have fixed meanings here:
 
 - A file's location is documentation, not wiring. `import-tree` imports the whole
   `modules/` directory at any depth, so files can move freely to reflect intent.
-- **`flake.nix` and `default.nix` are entry points, not modules.** The host file is named
+- **`flake.nix` and `default.nix` are entry points, not modules:** The host file is named
   for the host, never `default.nix`, because it is a module and must be auto-imported.
 - Each machine's hardware file (`hardware/<hostname>.nix`) holds the generated hardware
   scan and the root disk's disko layout. These files live **outside `modules/`** because
@@ -488,7 +494,7 @@ feature.
   `my.profiles.server.enable` (CLI dev toolchain and networking, no GUI).
 - **Roles** follow from the profile: `my.roles.graphical` (set by `workstation`) and
   `my.roles.cli` (set by either profile).
-- **Features gate on a role.** A NixOS feature reads `config.my.roles.*`; a Home Manager
+- **Features gate on a role:** A NixOS feature reads `config.my.roles.*`; a Home Manager
   feature reads `osConfig.my.roles.*`. `pipewire.nix` is `lib.mkIf config.my.roles.graphical`;
   `discord.nix` is `lib.mkIf osConfig.my.roles.graphical`.
 
@@ -516,46 +522,46 @@ into the primary user, and applies the shared defaults (`stateVersion`, the Home
 
 ## Conventions
 
-- **Document as you go.** Every file and every non-obvious choice is commented in plain
+- **Document as you go:** Every file and every non-obvious choice is commented in plain
   English (*Documenting & comments*).
 - **Avoid em dashes** in code, comments and docs; use periods, commas, colons or
   parentheses.
-- **Store modules under `flake.modules.<class>.<name>`** (*Module storage*). Write to an
+- **Store modules under `flake.modules.<class>.<name>`:** (*Module storage*). Write to an
   existing `<name>` to merge into that aspect; pick a new `<name>` for a new aspect.
-- **Never name a real module `default.nix`.** It is an entry point, not a module.
-- **All custom options live under `my.*`** (`my.desktop`, `my.storage`, `my.security`).
+- **Never name a real module `default.nix`:** It is an entry point, not a module.
+- **All custom options live under `my.*`:** (`my.desktop`, `my.storage`, `my.security`).
   Never add a second namespace.
-- **One concern per file.** A file that does two unrelated things gets split.
-- **Organize folders by concern, never by module class** (*File and folder conventions*).
+- **One concern per file:** A file that does two unrelated things gets split.
+- **Organize folders by concern, never by module class:** (*File and folder conventions*).
 - **Prefer a `programs.*` module over a bare package** when one exists, so the config is
   declarative (*Application config*).
-- **Keep user software at the user level.** User apps are `flake.modules.homeManager.*`
+- **Keep user software at the user level:** User apps are `flake.modules.homeManager.*`
   features; a system-level `programs.*` is only for what must be system-wide.
 - **Give `osConfig` reads beyond `my.roles` and `my.user` a default** with `or`, such as
   `osConfig.my.desktop.environment or "gnome"`, or the standalone `homeConfigurations`
   output stops evaluating (*Home Manager integration*).
-- **Never write the user name.** Modules read `config.my.user.name` and
+- **Never write the user name:** Modules read `config.my.user.name` and
   `config.my.user.home` (NixOS) or `config.home.username` and `config.home.homeDirectory`
   (Home Manager). The host file sets `my.user` once.
-- **Compose with `mkDefault` and `mkForce`.** Features set defaults with `lib.mkDefault`,
+- **Compose with `mkDefault` and `mkForce`:** Features set defaults with `lib.mkDefault`,
   hosts override with plain values, and `mkForce` is used only with a comment saying why.
-- **Hosts hold no package lists.** A host declares features and host facts (hostname,
+- **Hosts hold no package lists:** A host declares features and host facts (hostname,
   hardware, disk). Packages belong to the feature.
-- **Keep `flake.nix` thin.** It only hands `modules/` to import-tree.
-- **Keep the boot layers.** disko, LUKS with TPM2 unlock and lanzaboote are on in the host
+- **Keep `flake.nix` thin:** It only hands `modules/` to import-tree.
+- **Keep the boot layers:** disko, LUKS with TPM2 unlock and lanzaboote are on in the host
   file. Do not switch one off, and do not add a boot layer speculatively.
-- **Never bump `system.stateVersion`.** Changing it is a migration, not a cleanup.
+- **Never bump `system.stateVersion`:** Changing it is a migration, not a cleanup.
 - **Keep the passwordless `nixos-rebuild` rule** for `my.user.name` (`base/users.nix`). The
   agent workflow depends on it.
-- **Pin and root the toolchain of every project we own** (*Per-project toolchains*).
+- **Pin and root the toolchain of every project we own:** (*Per-project toolchains*).
 - **Read the host file before changing a feature,** to see what is enabled.
-- **Never hand-edit the generated scan half of `hardware/<host>.nix`.** The disko half is
+- **Never hand-edit the generated scan half of `hardware/<host>.nix`:** The disko half is
   written by hand.
 - **Verify with `nix flake check` and `nixos-rebuild build`** before calling a change done,
   and report failures with their output.
 - **Format and lint before calling a change done:** `nix fmt`, `statix check`, `deadnix`
   and `nix flake check`, all in the dev shell.
-- **Scan for secrets before every commit.** The Nix store is world-readable and git keeps
+- **Scan for secrets before every commit:** The Nix store is world-readable and git keeps
   history, so a committed secret stays exposed after it is removed. Review
   `git diff --cached` for tokens, API keys, passwords, private keys, `.credentials.json`
   and keyring material. A secret the config needs goes through sops-nix
@@ -577,30 +583,30 @@ Modules are small and edited by people and agents with little surrounding contex
    # passphrase everywhere else.
    ```
 
-2. **Document every option it declares.** Every `lib.mkOption` has a `description`, plus
+2. **Document every option it declares:** Every `lib.mkOption` has a `description`, plus
    an inline comment when the intent is not obvious from it.
 
-3. **Explain why, not what.** `# enable firefox` above `programs.firefox.enable = true` is
+3. **Explain why, not what:** `# enable firefox` above `programs.firefox.enable = true` is
    noise. Trade-offs, ordering constraints, upstream quirks and surprises get a comment:
    ```nix
    services.pulseaudio.enable = false;  # PipeWire replaces it; both on = broken audio
    ```
 
-4. **Comment host choices that are not self-evident.** A bare
+4. **Comment host choices that are not self-evident:** A bare
    `my.desktop.environment = "niri";` needs nothing; a choice with a reason gets the reason.
 
-5. **Flag load-bearing lines.** A line that matches an upstream default, preserves
+5. **Flag load-bearing lines:** A line that matches an upstream default, preserves
    behavior or must not be removed says so (the passwordless-sudo note in `base/users.nix`),
    so nobody cleans it up by mistake.
 
-6. **State the claim and point at files, never into them.** A comment says what it needs in
+6. **State the claim and point at files, never into them:** A comment says what it needs in
    its own words. When the full story lives elsewhere, it names the file and stops. It
    never cites a location inside a document: no README sections, no section numbers. A
    file pointer fails loudly on a rename; a section coordinate silently points at the
    wrong place. The pre-commit hook rejects both forms. A document may number its own
    sections for itself.
 
-7. **Keep history in git, not in comments.** No dates, no record of what was tried or
+7. **Keep history in git, not in comments:** No dates, no record of what was tried or
    removed. Describe the code as it is. History that matters goes in the subsystem's record.
 
 A comment that no longer matches the code is a bug, fixed in the same edit as the code. A
@@ -647,15 +653,15 @@ Folder structure is documentation (import-tree ignores nesting):
 - **Name folders by concern, not by module class:** `audio/`, `desktop/`, `dev/`, `comms/`,
   `ai/`. No `home/` or `nixos/` buckets; the class is in each file's
   `flake.modules.<class>` declaration.
-- **Keep the two baselines separate.** The system baseline is `base/` (boot, locale,
+- **Keep the two baselines separate:** The system baseline is `base/` (boot, locale,
   networking, nix, users, merging into `modules.nixos.base`). The Home Manager baseline
   (state version, self-management) is `home-manager/`.
-- **Put a module and its data files in one folder, with the module inside it.** The module
+- **Put a module and its data files in one folder, with the module inside it:** The module
   references the data by relative path: `ai/claude/claude-code.nix` beside
   `ai/claude/CLAUDE.md`. Name the module for the folder or the tool, never `default.nix`.
 - **A lone module with no data files may sit flat** as `concern/<tool>.nix`, and gets a
   folder once it has companion files.
-- **One tool per file when the tools are independent.** Standalone tools that share no
+- **One tool per file when the tools are independent:** Standalone tools that share no
   configuration get one file each, named for the tool (`browsers/`, `comms/`,
   `production/`, `monitoring/`). A new GUI app goes in the genre folder it belongs to, or a
   new genre folder; there is no catch-all `apps/` bucket. Several tools share a file only
