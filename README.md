@@ -1,4 +1,10 @@
-<h1 align="center">Scepter: a hardened NixOS system</h1>
+<p align="center">
+  <a href="docs/images/scepter-logo.svg">
+    <img src="docs/images/scepter-logo.svg" alt="NixOS snowflake beside a scepter" height="120">
+  </a>
+</p>
+
+<h1 align="center">Hardened NixOS System</h1>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
@@ -885,3 +891,8 @@ measure-mouse-dpi                            # ratio between mice; prints my.inp
 measure-mouse-dpi --reference "MX Master"    # name the one whose speed you like
 mouse-dpi-tool /dev/input/event12            # one mouse's absolute DPI (eDPI math)
 ```
+
+---
+
+The NixOS snowflake at the top is from the [NixOS project](https://github.com/NixOS/nixos-artwork/tree/master/logo),
+by Simon Frankau and Tim Cuthbertson, used unchanged under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
