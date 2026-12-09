@@ -1,6 +1,9 @@
 <p align="center">
-  <a href="docs/images/scepter-logo.svg">
-    <img src="docs/images/scepter-logo.svg" alt="NixOS snowflake beside a scepter" height="120">
+  <a href="docs/images/scepter-logo-light.svg">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/images/scepter-logo-dark.svg">
+      <img src="docs/images/scepter-logo-light.svg" alt="NixOS SCEPTER logo" height="120">
+    </picture>
   </a>
 </p>
 
@@ -896,3 +899,5 @@ mouse-dpi-tool /dev/input/event12            # one mouse's absolute DPI (eDPI ma
 
 The NixOS snowflake at the top is from the [NixOS project](https://github.com/NixOS/nixos-artwork/tree/master/logo),
 by Simon Frankau and Tim Cuthbertson, used unchanged under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The SCEPTER wordmark is set in Orbitron by Matt McInerney (The League of Moveable Type),
+under the [SIL Open Font License 1.1](https://openfontlicense.org/), with the letters converted to outlines.

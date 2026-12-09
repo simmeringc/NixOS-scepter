@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" viewBox="-4.00 27.10 738.76 447.36">
-  <title>NixOS snowflake beside a scepter</title><defs
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" viewBox="-4.00 27.10 2684.19 447.36">
+<title>NixOS snowflake beside the word SCEPTER</title>
+<defs
      id="defs4">
     <linearGradient
        inkscape:collect="always"
@@ -54,7 +55,6 @@
        x2="-496.29703"
        y2="937.71399" />
   </defs>
-  
   <g
      inkscape:groupmode="layer"
      id="layer3"
@@ -130,4 +130,12 @@
          style="display:inline;stroke-width:1.00006" />
     </g>
   </g>
-<g id="scepter"><polygon points="551.56,58.70 607.56,116.30 641.16,33.10 674.76,116.30 730.76,58.70 721.16,163.10 561.16,163.10" fill="#5277C3"/><rect x="561.16" y="157.10" width="160.00" height="36.00" fill="#7EBAE4"/><polygon points="626.16,193.10 656.16,193.10 656.16,452.46 626.16,452.46" fill="#5277C3"/><rect x="609.16" y="452.46" width="64.00" height="16.00" fill="#7EBAE4"/></g></svg>
+
+<defs><linearGradient id="wm-grad" gradientUnits="userSpaceOnUse" x1="0" y1="111.46" x2="0" y2="390.10">
+      <stop offset="0" stop-color="#7EBAE4"/>
+      <stop offset="0.48" stop-color="#5277C3"/>
+      <stop offset="0.52" stop-color="#7EBAE4"/>
+      <stop offset="1" stop-color="#5277C3"/>
+    </linearGradient><linearGradient id="wm-solid" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5277C3"/></linearGradient></defs>
+<g id="wordmark" transform="translate(544.665,390.095) scale(0.38699)" fill="#7EBAE4"><path d="M202 0Q161.5 0.0 127.75 -20.0Q94 -40 74.0 -73.75Q54.0 -107.5 54 -148V-215H209V-156Q209 -156 209.0 -156.0Q209 -156 209 -156H617Q617 -156 617.0 -156.0Q617 -156 617 -156V-282Q617 -282 617.0 -282.0Q617 -282 617 -282H202Q161.5 -282.0 127.75 -302.0Q94 -322 74.0 -355.51724137931035Q54.0 -389.0344827586207 54 -430V-572Q54.0 -612.5 74.0 -646.25Q94 -680 127.75 -700.0Q161.5 -720.0 202 -720H626Q666.125 -720.0 699.5625 -700.0Q733 -680 753.5 -646.25Q774.0 -612.5 774 -572V-505H617V-564Q617 -564 617.0 -564.0Q617 -564 617 -564H209Q209 -564 209.0 -564.0Q209 -564 209 -564V-438Q209 -438 209.0 -438.0Q209 -438 209 -438H626Q666.125 -438.0 699.5625 -418.0Q733 -398 753.5 -364.48275862068965Q774.0 -330.9655172413793 774 -290V-148Q774.0 -107.5 753.5 -73.75Q733 -40 699.5625 -20.0Q666.125 0.0 626 0Z"/><path d="M1032.0 0Q991.0 0 957.5 -20.0Q924.0 -40 904.0 -73.5Q884.0 -107 884.0 -148V-572Q884.0 -613 904.0 -646.5Q924.0 -680 957.5 -700.0Q991.0 -720 1032.0 -720H1602.0V-564H1072.0Q1056.0 -564 1047.5 -556.0Q1039.0 -548 1039.0 -531V-189Q1039.0 -173 1047.5 -164.5Q1056.0 -156 1072.0 -156H1602.0V0Z"/><path d="M1708.0 0V-720H2373.0V-564H1865.0V-438H2274.0V-282H1865.0V-156H2373.0V0Z"/><path d="M2472.0 0V-719H3043.0Q3083.5 -719.0 3117.25 -699.0Q3151.0 -679 3171.5 -645.0Q3192.0 -611 3192.0 -571V-385Q3192.0 -345 3171.5 -311.0Q3151.0 -277 3117.25 -257.0Q3083.5 -237.0 3043.0 -237L2627.0 -236V0ZM2627.0 -393H3035.0Q3035.0 -393 3035.0 -393.0Q3035.0 -393 3035.0 -393V-564Q3035.0 -564 3035.0 -564.0Q3035.0 -564 3035.0 -564H2627.0Q2627.0 -564 2627.0 -564.0Q2627.0 -564 2627.0 -564V-393Q2627.0 -393 2627.0 -393.0Q2627.0 -393 2627.0 -393Z"/><path d="M3509.0 0V-564H3227.0V-720H3947.0V-564H3665.0V0Z"/><path d="M4024.0 0V-720H4689.0V-564H4181.0V-438H4590.0V-282H4181.0V-156H4689.0V0Z"/><path d="M5347.0 0 5138.0 -249H5341.0L5507.0 -53V0ZM4788.0 0V-719H5359.0Q5399.5 -719.0 5433.25 -699.0Q5467.0 -679 5487.5 -645.0Q5508.0 -611 5508.0 -571V-385Q5508.0 -345 5487.5 -311.0Q5467.0 -277 5433.25 -257.0Q5399.5 -237.0 5359.0 -237L4943.0 -236V0ZM4943.0 -393H5351.0Q5351.0 -393 5351.0 -393.0Q5351.0 -393 5351.0 -393V-564Q5351.0 -564 5351.0 -564.0Q5351.0 -564 5351.0 -564H4943.0Q4943.0 -564 4943.0 -564.0Q4943.0 -564 4943.0 -564V-393Q4943.0 -393 4943.0 -393.0Q4943.0 -393 4943.0 -393Z"/></g>
+</svg>
