@@ -12,6 +12,19 @@
 
 ---
 
+## Contents
+
+1. [Getting started](#getting-started)
+2. [How the system works](#how-the-system-works)
+3. [Features](#features)
+4. [Known limitations](#known-limitations)
+5. [Why this paradigm](#why-this-paradigm)
+6. [Repository layout](#repository-layout)
+7. [The dendritic mechanics](#the-dendritic-mechanics)
+8. [Conventions](#conventions)
+9. [Toolchain and inputs](#toolchain-and-inputs)
+10. [Everyday commands](#everyday-commands)
+
 ## Getting started
 
 1. **Clone it to `~/nixos`:** the path the rebuild helpers and skills expect:
