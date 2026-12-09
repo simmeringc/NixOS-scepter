@@ -12,7 +12,7 @@
 
 ---
 
-## To use it yourself
+## Getting started
 
 1. **Clone it to `~/nixos`:** the path the rebuild helpers and skills expect:
    `git clone https://github.com/simmeringc/NixOS-scepter ~/nixos`.
@@ -74,7 +74,7 @@ turns the option on, and machine-specific config stays out of shared modules.
 
 ---
 
-## What you get
+## Features
 
 Each part below is a group of feature modules behind switches.
 
@@ -872,10 +872,3 @@ measure-mouse-dpi                            # ratio between mice; prints my.inp
 measure-mouse-dpi --reference "MX Master"    # name the one whose speed you like
 mouse-dpi-tool /dev/input/event12            # one mouse's absolute DPI (eDPI math)
 ```
-
----
-
-## License
-
-Scepter is under the [MIT License](LICENSE). Patches to upstream projects and vendored
-files keep their upstream licenses, listed in [THIRD-PARTY.md](THIRD-PARTY.md).
