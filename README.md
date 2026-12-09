@@ -60,34 +60,34 @@ rebuild command, and the machine matches the file. A wiped machine rebuilds into
 machine, and nothing on it changes until you change it. Five rules decide how Scepter
 organizes those files.
 
-- **One flake is the single source of truth:** A *flake* is the file Nix starts from. It
-  names every ingredient at an exact version and produces the finished machine. Scepter
-  has one flake for every machine and user environment, so two machines cannot drift apart.
-  *In Nix terms:* one `flake.nix`, with a `flake.lock` pinning every input revision.
+1. **One flake is the single source of truth:** A *flake* is the file Nix starts from. It
+   names every ingredient at an exact version and produces the finished machine. Scepter
+   has one flake for every machine and user environment, so two machines cannot drift apart.
+   *In Nix terms:* one `flake.nix`, with a `flake.lock` pinning every input revision.
 
-- **The file tree is the wiring (the dendritic pattern):** Saving a new `.nix` file under
-  `modules/` puts it in the build. There is no import list to update, so no file is left
-  out by mistake.
-  *In Nix terms:* every `.nix` file except `flake.nix` is a `flake-parts` module,
-  auto-imported by `import-tree`.
+2. **The file tree is the wiring (the dendritic pattern):** Saving a new `.nix` file under
+   `modules/` puts it in the build. There is no import list to update, so no file is left
+   out by mistake.
+   *In Nix terms:* every `.nix` file except `flake.nix` is a `flake-parts` module,
+   auto-imported by `import-tree`.
 
-- **Grouped by feature, not by layer:** One file owns one subject and does everything that
-  subject needs. `features/network/syncthing.nix` opens the firewall ports and runs the
-  sync daemon as the user, in one file, behind one switch.
-  *In Nix terms:* feature-oriented, not `nixos/` vs `home/`. One feature file can configure
-  the NixOS layer and the Home Manager layer for the same subject.
+3. **Grouped by feature, not by layer:** One file owns one subject and does everything that
+   subject needs. `features/network/syncthing.nix` opens the firewall ports and runs the
+   sync daemon as the user, in one file, behind one switch.
+   *In Nix terms:* feature-oriented, not `nixos/` vs `home/`. One feature file can configure
+   the NixOS layer and the Home Manager layer for the same subject.
 
-- **Features offer switches; hosts flip them:** A feature file holds the real work and
-  exposes one switch. A machine's file only picks switches: the line
-  `my.gaming.steam.enable = true;` in `modules/hosts/nixos-scepter.nix` installs Steam, and
-  the next machine uses the same line.
-  *In Nix terms:* features declare `options.my.*`; hosts are thin files that set them.
-  Reuse means importing the module and setting the option, never copying between hosts.
+4. **Features offer switches; hosts flip them:** A feature file holds the real work and
+   exposes one switch. A machine's file only picks switches: the line
+   `my.gaming.steam.enable = true;` in `modules/hosts/nixos-scepter.nix` installs Steam, and
+   the next machine uses the same line.
+   *In Nix terms:* features declare `options.my.*`; hosts are thin files that set them.
+   Reuse means importing the module and setting the option, never copying between hosts.
 
-- **Staged rollout:** The layers that can stop a machine booting are written switched off,
-  then turned on one at a time, with a reboot in between. When boot breaks, only one thing
-  has changed.
-  *In Nix terms:* an advanced layer ships as a disabled feature and is enabled on its own.
+5. **Staged rollout:** The layers that can stop a machine booting are written switched off,
+   then turned on one at a time, with a reboot in between. When boot breaks, only one thing
+   has changed.
+   *In Nix terms:* an advanced layer ships as a disabled feature and is enabled on its own.
 
 Running a machine this way differs from a normal Linux setup. Settings are not changed in a
 settings window or by hand on the machine. Every change is made in the repo and applied with
@@ -142,7 +142,7 @@ Each part below is a group of feature modules behind switches.
   notifications, lock screen), with a System Settings app and 29 patches to upstream
   projects that fix or extend them.
   *In Nix terms:* `desktop/niri/` and `desktop/system-settings/` (a QML app). Each patch
-  sits beside the module that applies it.
+  sits beside its module.
 
 - **The applications:** About sixty desktop apps and command-line tools, covering development, AI
   tooling, communication, notes and office, media production, gaming and networking, each installed
